@@ -2935,7 +2935,9 @@ html,body{background:var(--bg)}
 /* ==========================================================================
    PAGE INVENTAIRE
    ========================================================================== */
-.inventory-view{position:relative;z-index:10;width:100%;max-width:980px;margin:0 auto;padding:24px 18px 92px;overflow-y:auto;max-height:100%}
+/* Le contenu long doit commencer en haut de la zone défilante : le centrage
+   hérité de .view rend sinon le début inaccessible lorsque le stock grandit. */
+.inventory-view{position:relative;z-index:10;flex:1 1 0;min-height:0;justify-content:flex-start;align-items:stretch;width:100%;max-width:980px;margin:0 auto;padding:24px 18px 92px;overflow-y:auto;max-height:100%}
 .inventory-head{text-align:center;margin-bottom:24px}
 .inventory-head h2{margin:6px 0 8px;font-size:clamp(26px,4vw,34px);font-weight:900;letter-spacing:-.5px}
 .inventory-summary{margin:0;color:var(--muted);font-size:14px}
