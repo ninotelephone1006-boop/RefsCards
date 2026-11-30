@@ -816,7 +816,13 @@
     freePacks: 0,
     marketSales: 0,
     marketEarned: 0,
-    marketBuys: 0
+    marketBuys: 0,
+    /* Génération de la sauvegarde cloud (resetGen) : incrémentée par chaque
+       réinitialisation globale décidée par le propriétaire. Renvoyée à chaque
+       sauvegarde : les règles Firestore refusent une écriture dont la
+       génération est ancienne (joueur connecté pendant la réinitialisation),
+       ce qui évite qu'il réécrive ses anciennes cartes. */
+    resetGen: 0
   };
 
   /* Progression des quêtes / succès / niveau / notifications.
@@ -1234,6 +1240,126 @@
       const btn = $('deco-release-see');
       if (btn) btn.focus({ preventScroll: true });
     }
+  }
+
+  /* ========================================= NOUVELLE SAISON · RÉINITIALISATION
+     Quand le propriétaire réinitialise le jeu (Compte → Administration → ♻️),
+     chaque sauvegarde reçoit une nouvelle génération (`resetGen`) et, selon
+     son choix, un cadeau DÉJÀ CRÉDITÉ (`resetGift` = nombre de Pack Ultra
+     dans l'inventaire). Au chargement qui suit, le joueur découvre cette
+     annonce animée — une seule fois par génération et par appareil (la
+     génération annoncée est mémorisée dans le navigateur) — plus une
+     notification dans la cloche (et sur le téléphone si la catégorie
+     « cadeaux » est activée). Elle est prioritaire sur les autres annonces du
+     jour (catalogue, offres) : celles-ci passent à sa fermeture (closeSeason),
+     jamais par-dessus. Rien n'est crédité ici : le cadeau est dans la
+     sauvegarde, l'annonce ne fait que le présenter. */
+  const SEASON_GIFT_MAX = 10;
+  const SEASON_SEEN_PREFIX = 'refs-cards:season-seen:';
+  const seasonSheet = $('season-sheet');
+  let seasonPending = null;   // { gen, gift } : génération pas encore annoncée sur cet appareil
+
+  function seasonSeenGen() {
+    try {
+      const uid = currentUser && currentUser.uid;
+      if (!uid) return 0;
+      return Math.max(0, Math.floor(Number(window.localStorage.getItem(SEASON_SEEN_PREFIX + uid)) || 0));
+    } catch (error) { return 0; }
+  }
+
+  function markSeasonSeen(gen) {
+    try {
+      const uid = currentUser && currentUser.uid;
+      if (uid) window.localStorage.setItem(SEASON_SEEN_PREFIX + uid, String(gen));
+    } catch (error) { /* stockage bloqué : l'annonce reviendra au prochain chargement */ }
+  }
+
+  /* À l'application d'une sauvegarde : génération plus récente que la dernière
+     annoncée sur cet appareil. `resetGift` peut manquer (réinitialisation
+     faite par une version antérieure) : le cadeau n'est alors pas présenté. */
+  function detectSeasonReset(d) {
+    const gen = Math.max(0, Math.floor(Number(d && d.resetGen) || 0));
+    if (gen < 1 || gen <= seasonSeenGen()) return null;
+    return { gen, gift: Math.max(0, Math.min(SEASON_GIFT_MAX, Math.floor(Number(d && d.resetGift) || 0))) };
+  }
+
+  function renderSeasonAnnouncement(gift) {
+    const showcase = $('season-gift');
+    const nogift = $('season-nogift');
+    const x3 = $('season-x3');
+    const x3Label = x3 && x3.parentElement ? x3.parentElement.querySelector('small') : null;
+    const amount = $('season-gift-amount');
+    const hint = $('season-hint');
+    const see = $('season-see');
+    if (gift > 0) {
+      if (showcase) showcase.hidden = false;
+      if (nogift) nogift.hidden = true;
+      if (x3) x3.textContent = `×${gift}`;
+      if (x3Label) x3Label.textContent = gift > 1 ? 'OFFERTS' : 'OFFERT';
+      if (amount) amount.textContent = `${gift}× Pack Ultra Rare`;
+      if (hint) hint.textContent = `Bonne nouvelle saison · ${gift > 1 ? `Tes ${gift} packs Ultra t’attendent` : 'Ton Pack Ultra t’attend'} dans l’onglet Pack`;
+      if (see) see.textContent = 'OUVRIR MES PACKS →';
+    } else {
+      if (showcase) showcase.hidden = true;
+      if (nogift) nogift.hidden = false;
+      if (hint) hint.textContent = 'Bonne nouvelle saison · Le pack offert du début t’attend dans l’onglet Pack';
+      if (see) see.textContent = 'ALLER À MES PACKS →';
+    }
+  }
+
+  function seasonTitle(gift) {
+    if (gift <= 0) return '♻️ Nouvelle saison !';
+    return `♻️ Nouvelle saison : ${gift}× Pack Ultra offert${gift > 1 ? 's' : ''} !`;
+  }
+
+  function seasonMessage(gift) {
+    const base = 'Le jeu a été réinitialisé : tout le monde repart de zéro (cartes, packs, pièces, quêtes, marché). Ton compte, ton pseudo et tes amis sont conservés.';
+    return gift > 0
+      ? `${base} Cadeau de nouvelle saison : ${gift}× Pack Ultra Rare déjà dans ton inventaire !`
+      : `${base} Le pack offert du début t’attend dans ton inventaire.`;
+  }
+
+  /* Affiche l'annonce si une génération non annoncée attend. Renvoie true si
+     la fenêtre est ouverte : l'appelant remet alors les autres annonces du
+     jour à sa fermeture (cf. closeSeason). */
+  function maybeShowSeasonReset() {
+    if (!seasonPending) return false;
+    const { gen, gift } = seasonPending;
+    seasonPending = null;
+    markSeasonSeen(gen);
+    pushNotification('system', seasonTitle(gift), seasonMessage(gift), { kind: 'gift' });
+    if (!seasonSheet) return false;
+    renderSeasonAnnouncement(gift);
+    if (SFX && typeof SFX.chaChing === 'function') SFX.chaChing();
+    openSheet(seasonSheet);
+    const btn = $('season-see');
+    if (btn) btn.focus({ preventScroll: true });
+    return true;
+  }
+
+  function closeSeason(goPacks = false) {
+    if (!seasonSheet || seasonSheet.hidden) return;
+    closeSheet(seasonSheet);
+    if (goPacks) setTab('pack');
+    /* Les autres annonces du jour (catalogue, offres, décos) passent
+       maintenant, dans leur ordre habituel — jamais par-dessus. */
+    window.setTimeout(() => {
+      announceNewCards();
+      window.setTimeout(maybeShowDecoRelease, 420);
+      window.setTimeout(maybeShowUltraPromo, 900);
+    }, 320);
+  }
+
+  if (seasonSheet) {
+    seasonSheet.addEventListener('click', (e) => {
+      if (e.target && e.target.closest && e.target.closest('[data-close-season]')) closeSeason();
+    });
+    on($('season-x'), 'click', () => closeSeason());
+    on($('season-ok'), 'click', () => closeSeason());
+    on($('season-see'), 'click', () => closeSeason(true));
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && seasonSheet && !seasonSheet.hidden) closeSeason();
+    });
   }
 
   /* ====================================================== SHOP · INVENTAIRE
@@ -5054,6 +5180,12 @@
       : [];
     state.packsOpened = Math.max(0, Number(d && d.packsOpened) || 0);
     leaderboardAnnounced = Boolean(d && d.leaderboardAnnounced);
+    /* Génération de sauvegarde (0 pour les documents qui n'en ont pas encore,
+       c'est-à-dire jamais réinitialisés). Une génération plus récente que la
+       dernière annoncée sur cet appareil → annonce « Nouvelle saison » à
+       l'entrée du jeu (maybeShowSeasonReset). */
+    state.resetGen = Math.max(0, Math.floor(Number(d && d.resetGen) || 0));
+    seasonPending = detectSeasonReset(d);
     /* Compteurs quêtes/succès (absents des anciennes sauvegardes → 0). */
     state.fusions = Math.max(0, Number(d && d.fusions) || 0);
     state.packsBought = Math.max(0, Number(d && d.packsBought) || 0);
@@ -5200,6 +5332,7 @@
         achievements: questState.achievements.slice(),
         notifications: questState.notifications.slice(0, QUEST_NOTIFICATIONS_MAX),
         leaderboardAnnounced: leaderboardAnnounced,
+        resetGen: Math.max(0, Math.floor(Number(state.resetGen) || 0)),
         updatedAt: serverTimestamp()
       });
     saveQueue = saveQueue.then(async () => {
@@ -5212,6 +5345,11 @@
         }
         return true;
       } catch (error) {
+        /* Refus de règles alors que la génération cloud a changé : le
+           propriétaire a réinitialisé le jeu pendant la session. On adopte la
+           sauvegarde cloud (état « nouvelle partie ») au lieu de réessayer
+           avec les anciennes données. */
+        if (isPermissionDenied(error) && await reloadOwnSaveIfReset(userId)) return false;
         if (!noteCloudError('Sauvegarde cloud impossible', error)) {
           showToast('Sauvegarde impossible pour le moment. Vérifie ta connexion.');
         }
@@ -5219,6 +5357,44 @@
       }
     });
     return saveQueue;
+  }
+
+  /* Relit la sauvegarde cloud du joueur `uid` et, si sa génération
+     (resetGen) est plus récente que celle de l'état local, l'applique :
+     c'est le signe d'une réinitialisation globale effectuée pendant la
+     session. Renvoie true dans ce cas (le joueur est prévenu). */
+  async function reloadOwnSaveIfReset(uid) {
+    if (!cloudReady() || !currentUser || currentUser.uid !== uid) return false;
+    try {
+      const snap = await cloudDb.collection('playerSaves').doc(uid).get();
+      if (!snap || !snap.exists) return false;
+      const data = typeof snap.data === 'function' ? snap.data() : snap.data;
+      const cloudGen = Math.max(0, Math.floor(Number(data && data.resetGen) || 0));
+      if (cloudGen <= Math.max(0, Math.floor(Number(state.resetGen) || 0))) return false;
+      applySave(data);
+      /* L'annonce « Nouvelle saison » explique la réinitialisation (et le
+         cadeau) ; sans elle, un toast suffit. */
+      if (!maybeShowSeasonReset()) showToast('Le jeu a été réinitialisé : ta partie repart de zéro.');
+      return true;
+    } catch (error) {
+      return false;
+    }
+  }
+
+  /* Relit la sauvegarde cloud et l'applique telle quelle (fin d'une
+     réinitialisation lancée par le compte propriétaire : son propre état
+     local est alors périmé et ne doit pas être réenregistré). */
+  async function reloadOwnSave() {
+    if (!cloudReady()) return false;
+    const uid = currentUser.uid;
+    try {
+      const snap = await cloudDb.collection('playerSaves').doc(uid).get();
+      if (!snap || !snap.exists || !currentUser || currentUser.uid !== uid) return false;
+      applySave(typeof snap.data === 'function' ? snap.data() : snap.data);
+      return true;
+    } catch (error) {
+      return false;
+    }
   }
 
   function save() {
@@ -5264,18 +5440,25 @@
     setAuthBusy(false);
     resetAuthFeedback();
     setTab('pack');
-    /* Annonce du catalogue : une fois le jeu affiché, on compare les cartes
-       disponibles avec celles de la dernière visite (cf. announceNewCards). */
-    announceNewCards();
+    /* Annonce « Nouvelle saison » (après une réinitialisation globale) : elle
+       passe en premier, elle explique l'état du jeu ; les annonces du jour
+       (catalogue, offres, décos) attendent sa fermeture (closeSeason). */
+    if (maybeShowSeasonReset()) {
+      /* rien d'autre ici : closeSeason relance la chaîne habituelle */
+    } else {
+      /* Annonce du catalogue : une fois le jeu affiché, on compare les cartes
+         disponibles avec celles de la dernière visite (cf. announceNewCards). */
+      announceNewCards();
+      /* Annonce de sortie du Pack Ultra Rare (−20 % / 24 h). Légèrement
+         différée pour laisser l'écran de chargement disparaître, et jamais
+         par-dessus l'annonce des nouvelles cartes. */
+      window.setTimeout(maybeShowDecoRelease, 650);
+      window.setTimeout(maybeShowUltraPromo, 900);
+    }
     if (!leaderboardAnnounced) {
       leaderboardAnnounced = true;
       pushNotification('system', 'Nouveaux classements 🏆', 'Découvre les joueurs les plus riches et ceux qui ont ouvert le plus de boosters dans En ligne → Classement.');
     }
-    /* Annonce de sortie du Pack Ultra Rare (−20 % / 24 h). Légèrement
-       différée pour laisser l'écran de chargement disparaître, et jamais
-       par-dessus l'annonce des nouvelles cartes. */
-    window.setTimeout(maybeShowDecoRelease, 650);
-    window.setTimeout(maybeShowUltraPromo, 900);
     /* Notifications hors jeu : état des réglages (Compte / cloche) puis, si
        la question « que veux-tu recevoir ? » n'a jamais été posée sur cet
        appareil, elle s'ouvre une seule fois — après les annonces du jour. */
@@ -6866,6 +7049,8 @@
     renderNewsAdmin();
     if (!allowed) {
       setAdminMsg('');
+      setAdminResetMsg('');
+      setAdminResetCount('');
       return;
     }
     /* Les champs reflètent l'état actuel, sauf pendant la saisie (un rendu
@@ -6941,6 +7126,304 @@
     renderAccount();
     save();
     setAdminMsg(`${fmt(n)} × ${CardMutations.label(card)} ajoutée${n > 1 ? 's' : ''} à ta collection.`);
+  });
+
+  /* -------------------- réinitialisation globale --------------------------
+     « ♻️ Réinitialiser le jeu » remet TOUS les joueurs à l'état « nouvelle
+     partie » et vide le marché, depuis le seul compte propriétaire.
+
+     Remis à zéro dans chaque `playerSaves/{uid}` : pièces, cartes
+     (collection), packs (packStock), pack de début ré-offert (firstPack),
+     boosters ouverts, fusions, compteurs d'achat / vente, XP, quêtes, succès,
+     notifications, calendrier de connexion ; les champs hérités
+     (questBaseline, freeDate, freeUsed) sont supprimés. Les statistiques
+     PUBLIQUES de `playerProfiles/{uid}` (miroirs : coins, packsOpened,
+     totalCards, uniqueCards, bestRarity, collection) suivent, pour que les
+     classements et les fiches d'amis n'affichent plus d'anciennes valeurs.
+
+     Conservé : comptes Google, pseudo, photo, code ami, liste d'amis,
+     demandes d'ami, chapeaux achetés / équipés, drapeaux decoReleaseClaimed et
+     leaderboardAnnounced, journal des nouveautés.
+
+     Supprimé : toutes les annonces (marketListings : ouvertes, vendues ou
+     retirées) et négociations (marketOffers) ; selon la case à cocher, les
+     cadeaux de pièces (coinGifts) et défis pile ou face (coinFlips) en cours.
+
+     Chaque sauvegarde reçoit `resetGen` = ancienne valeur + 1 : les règles
+     Firestore refusent ensuite toute sauvegarde d'un client qui n'a pas
+     rechargé (génération ancienne), pour qu'un joueur connecté pendant
+     l'opération ne réécrive pas ses anciennes cartes ; son jeu recharge la
+     sauvegarde et le prévient (reloadOwnSaveIfReset).
+
+     Déroulé : le bouton liste les documents concernés (lectures seules),
+     affiche le récapitulatif dans la boîte de confirmation, puis écrit par
+     lots de RESET_BATCH_SIZE (Firestore accepte 500 écritures par commit).
+     L'opération est idempotente : on peut la relancer si elle a été
+     interrompue. Les règles doivent être publiées
+     (`firebase deploy --only firestore:rules`), sinon Firestore refuse et le
+     message l'explique. Aucune notification ni annonce n'est émise : les
+     joueurs découvrent la nouvelle partie à leur prochain chargement, avec
+     l'annonce animée « Nouvelle saison » (maybeShowSeasonReset) ; le journal
+     📰 Nouveautés reste le moyen de raconter le détail.
+
+     Cadeau de nouvelle saison : `resetGift` Pack Ultra (0 à RESET_GIFT_MAX,
+     choisi dans le panneau) sont crédités dans l'inventaire de chaque ancien
+     joueur — écrits par la réinitialisation elle-même (packStock.ultra et
+     resetGift, liés par les règles), donc présents même pour un joueur qui
+     ne rouvre le jeu que bien plus tard. `resetGift` dans la sauvegarde dit à
+     l'annonce quel cadeau présenter. */
+  const adminResetBtn = $('admin-reset-run');
+  const adminResetGifts = $('admin-reset-gifts');
+  const adminResetGift = $('admin-reset-gift');
+  const adminResetCount = $('admin-reset-count');
+  const adminResetMsg = $('admin-reset-msg');
+  const RESET_BATCH_SIZE = 400;
+  const RESET_GIFT_MAX = SEASON_GIFT_MAX;
+  const RESET_MARKET = ['marketListings', 'marketOffers'];
+  const RESET_TRANSFERS = ['coinGifts', 'coinFlips'];
+  let resetRunning = false;
+
+  function setAdminResetMsg(text) {
+    if (adminResetMsg) adminResetMsg.textContent = text || '';
+  }
+
+  function setAdminResetCount(text) {
+    if (adminResetCount) adminResetCount.textContent = text || '';
+  }
+
+  function plural(count, word) {
+    return `${fmt(count)} ${word}${count > 1 ? 's' : ''}`;
+  }
+
+  function resetGiftCount() {
+    return Math.max(0, Math.min(RESET_GIFT_MAX, Math.floor(Number(adminResetGift && adminResetGift.value) || 0)));
+  }
+
+  /* Inventaire de packs « nouvelle partie » : tout à zéro sauf le cadeau
+     (Pack Ultra) choisi par le propriétaire. */
+  function freshPackStock(gift) {
+    return { classic: 0, rare: 0, legend: 0, video: 0, ultra: gift, doubleRare: 0 };
+  }
+
+  /* Charge utile « nouvelle partie » d'une sauvegarde (merge) : uniquement
+     les champs économie / progression, resetGen = génération actuelle + 1 et
+     resetGift = nombre de Pack Ultra crédités (les règles exigent
+     packStock.ultra == resetGift). Elles n'acceptent que cet état exact. */
+  function freshSavePatch(currentGen, gift) {
+    const n = Math.max(0, Math.min(RESET_GIFT_MAX, Math.floor(Number(gift) || 0)));
+    const patch = {
+      coins: 0,
+      firstPack: true,
+      collection: [],
+      packsOpened: 0,
+      packStock: freshPackStock(n),
+      resetGift: n,
+      fusions: 0,
+      packsBought: 0,
+      freePacks: 0,
+      marketSales: 0,
+      marketEarned: 0,
+      marketBuys: 0,
+      xp: 0,
+      quests: [],
+      achievements: [],
+      notifications: [],
+      streakDate: '',
+      streak: 0,
+      claimedDays: [],
+      resetGen: Math.max(0, Math.floor(Number(currentGen) || 0)) + 1,
+      updatedAt: serverTimestamp()
+    };
+    const del = deleteFieldValue();
+    if (del) {
+      patch.questBaseline = del;
+      patch.freeDate = del;
+      patch.freeUsed = del;
+    }
+    return patch;
+  }
+
+  /* Statistiques publiques remises à zéro (les règles freshProfileStats
+     n'autorisent que ces champs : jamais pseudo, photo, code ami, amis…). */
+  function freshProfilePatch() {
+    return {
+      coins: 0,
+      packsOpened: 0,
+      totalCards: 0,
+      uniqueCards: 0,
+      bestRarity: null,
+      collection: [],
+      updatedAt: serverTimestamp()
+    };
+  }
+
+  /* Identifiants des documents d'une collection (et génération pour les
+     sauvegardes). Le SDK Web ne sait pas limiter les champs lus : les
+     documents entiers sont téléchargés, une seule fois, à l'initiative du
+     propriétaire — jamais pendant une partie normale. */
+  async function listResetDocs(collName, field) {
+    const coll = cloudDb.collection(collName);
+    if (!coll || typeof coll.get !== 'function') return [];
+    const snap = await coll.get();
+    return snapshotDocs(snap).map((d) => ({
+      id: d.id,
+      gen: Math.max(0, Math.floor(Number(d.data && d.data[field]) || 0))
+    }));
+  }
+
+  function resetErrorText(error) {
+    if (isPermissionDenied(error)) {
+      return 'Accès refusé par Firestore : publie d\'abord les règles (firebase deploy --only firestore:rules), puis relance. Les écritures déjà faites restent valables.';
+    }
+    if (isQuotaExceeded(error)) {
+      return 'Quota gratuit Firestore atteint pour aujourd\'hui : relance après la remise à zéro (minuit heure du Pacifique). Les écritures déjà faites restent valables.';
+    }
+    return 'Réinitialisation interrompue (connexion ?). Tu peux relancer : les écritures déjà faites restent valables.';
+  }
+
+  /* Exécute une liste d'opérations par lots : `{ ref, patch }` = mise à
+     jour (merge), `{ ref, remove: true }` = suppression. Renvoie le nombre
+     d'écritures faites ; `onProgress` est appelé après chaque lot. */
+  async function commitResetOps(ops, onProgress) {
+    const db = cloudDb;
+    let done = 0;
+    for (let i = 0; i < ops.length; i += RESET_BATCH_SIZE) {
+      const chunk = ops.slice(i, i + RESET_BATCH_SIZE);
+      if (typeof db.batch === 'function') {
+        const batch = db.batch();
+        for (const op of chunk) {
+          if (op.remove) batch.delete(op.ref);
+          else batch.update(op.ref, op.patch);
+        }
+        await batch.commit();
+      } else {
+        /* SDK sans WriteBatch : les opérations sont jouées une à une. */
+        for (const op of chunk) {
+          if (op.remove) await op.ref.delete();
+          else await op.ref.update(op.patch);
+        }
+      }
+      done += chunk.length;
+      if (typeof onProgress === 'function') onProgress(done, ops.length);
+    }
+    return done;
+  }
+
+  async function runGlobalReset(plan) {
+    const db = cloudDb;
+    const ops = [];
+    /* 1. Sauvegardes : économie et progression à zéro, génération + 1. */
+    for (const save of plan.saves) {
+      ops.push({ ref: db.collection('playerSaves').doc(save.id), patch: freshSavePatch(save.gen, plan.gift) });
+    }
+    /* 2. Profils publics : statistiques miroirs à zéro (identité intacte). */
+    for (const id of plan.profiles) {
+      ops.push({ ref: db.collection('playerProfiles').doc(id), patch: freshProfilePatch() });
+    }
+    /* 3. Marché (et, si demandé, cadeaux / défis) : suppression pure. */
+    const wipe = RESET_MARKET.concat(plan.transfers ? RESET_TRANSFERS : []);
+    for (const collName of wipe) {
+      for (const id of plan.docs[collName] || []) {
+        ops.push({ ref: db.collection(collName).doc(id), remove: true });
+      }
+    }
+    return commitResetOps(ops, (done, total) => {
+      setAdminResetCount(`${fmt(done)} / ${fmt(total)} écritures…`);
+    });
+  }
+
+  on(adminResetBtn, 'click', async () => {
+    if (!isAdmin() || !cloudReady() || resetRunning) return;
+    resetRunning = true;
+    if (adminResetBtn) adminResetBtn.disabled = true;
+    setAdminResetMsg('');
+    setAdminResetCount('Analyse des données du jeu…');
+    let plan;
+    try {
+      const transfers = Boolean(adminResetGifts && adminResetGifts.checked);
+      const gift = resetGiftCount();
+      const [saves, profiles, listings, offers, gifts, flips] = await Promise.all([
+        listResetDocs('playerSaves', 'resetGen'),
+        listResetDocs('playerProfiles'),
+        listResetDocs('marketListings'),
+        listResetDocs('marketOffers'),
+        listResetDocs('coinGifts'),
+        listResetDocs('coinFlips')
+      ]);
+      plan = {
+        saves,
+        profiles: profiles.map((d) => d.id),
+        transfers,
+        gift,
+        docs: {
+          marketListings: listings.map((d) => d.id),
+          marketOffers: offers.map((d) => d.id),
+          coinGifts: gifts.map((d) => d.id),
+          coinFlips: flips.map((d) => d.id)
+        }
+      };
+    } catch (error) {
+      noteCloudError('Analyse impossible', error);
+      setAdminResetMsg(resetErrorText(error));
+      setAdminResetCount('');
+      resetRunning = false;
+      if (adminResetBtn) adminResetBtn.disabled = false;
+      return;
+    }
+
+    const counts = plan.saves.length;
+    const writes = plan.saves.length + plan.profiles.length
+      + plan.docs.marketListings.length + plan.docs.marketOffers.length
+      + (plan.transfers ? plan.docs.coinGifts.length + plan.docs.coinFlips.length : 0);
+    const summary = [
+      `${plural(plan.saves.length, 'joueur')} remis à zéro (cartes, packs, pièces, quêtes, XP, succès ; comptes, pseudos, photos, amis et chapeaux conservés).`,
+      `${plural(plan.docs.marketListings.length, 'annonce')} et ${plural(plan.docs.marketOffers.length, 'négociation')} du marché supprimées.`,
+      plan.transfers
+        ? `${plural(plan.docs.coinGifts.length, 'cadeau de pièces')} et ${plural(plan.docs.coinFlips.length, 'défi pile ou face')} en cours supprimés.`
+        : 'Cadeaux de pièces et défis en cours conservés.',
+      plan.gift > 0
+        ? `Cadeau de nouvelle saison : ${plan.gift}× Pack Ultra Rare pour chaque joueur, crédités par la réinitialisation.`
+        : 'Aucun Pack Ultra offert cette fois.',
+      `Chaque joueur découvre l'annonce animée « Nouvelle saison » à son prochain chargement.`,
+      `Environ ${fmt(writes)} écritures Firestore. Action irréversible, à faire quand personne ne joue : un joueur connecté bascule sur la nouvelle partie à sa prochaine sauvegarde (les onglets sur une ancienne version du jeu devront recharger).`
+    ].join(' ');
+    setAdminResetCount(`${plural(counts, 'joueur')} · ${plural(plan.docs.marketListings.length, 'annonce')} · ≈ ${fmt(writes)} écritures`);
+    resetRunning = false;
+    if (adminResetBtn) adminResetBtn.disabled = false;
+
+    askConfirm({
+      title: 'Réinitialiser tout le jeu ?',
+      message: summary,
+      confirmLabel: 'Tout effacer',
+      onConfirm: async () => {
+        if (!isAdmin() || resetRunning) return;
+        resetRunning = true;
+        if (adminResetBtn) adminResetBtn.disabled = true;
+        setAdminResetMsg('Réinitialisation en cours…');
+        try {
+          const done = await runGlobalReset(plan);
+          setAdminResetCount('');
+          setAdminResetMsg(`Réinitialisation terminée : ${fmt(done)} écritures. Les joueurs découvrent l'annonce « Nouvelle saison » à leur prochain chargement ; publie une nouveauté 📰 pour raconter le détail.`);
+          /* Les profils et annonces en cache n'existent plus : on les oublie.
+             L'état local du propriétaire est périmé : on recharge sa
+             sauvegarde (déjà réinitialisée) pour que le jeu et le panneau
+             affichent la nouvelle partie — et qu'aucune sauvegarde tardive
+             ne réécrive l'ancienne. L'annonce « Nouvelle saison » s'ouvre
+             alors pour lui aussi : c'est l'aperçu exact de ce que verront
+             les joueurs. */
+          friendProfiles.clear();
+          invalidateGlobalMarket();
+          await reloadOwnSave();
+          maybeShowSeasonReset();
+        } catch (error) {
+          noteCloudError('Réinitialisation interrompue', error);
+          setAdminResetMsg(resetErrorText(error));
+        } finally {
+          resetRunning = false;
+          if (adminResetBtn) adminResetBtn.disabled = false;
+        }
+      }
+    });
   });
 
   /* ------------------------ nouveautés du jeu (journal) -------------------

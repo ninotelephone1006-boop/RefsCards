@@ -3422,6 +3422,23 @@ html,body{background:var(--bg)}
 .admin-news-msg{margin:8px 0 0;font-size:11.5px;color:#86efac;min-height:14px}
 .admin-news-msg:empty{display:none}
 
+/* Réinitialisation globale (administration) : même cadre que les nouveautés,
+   mais en rouge pour signifier l'action irréversible. */
+.admin-reset{margin-top:16px;padding:12px;border:1px solid #fb718540;border-radius:12px;
+  background:#0d0912aa;text-align:left}
+.admin-reset h4{margin:0;font:800 13px 'Space Grotesk',sans-serif;color:#fca5a5}
+.admin-reset-sub{margin:6px 0 10px;font-size:11.5px;line-height:1.5;color:#a79fbd}
+.admin-reset-check{display:flex;align-items:flex-start;gap:8px;margin:0;font-size:11.5px;line-height:1.5;
+  font-weight:600;color:#cdc3e4;cursor:pointer}
+.admin-reset-check input{flex:0 0 auto;margin:2px 0 0;accent-color:#fb7185}
+.admin-reset-actions{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.admin-reset-actions .mini-btn{flex:1 1 auto;width:auto}
+.admin-reset .mini-btn.danger{border-color:#fb718580;color:#fca5a5}
+.admin-reset-count{margin:8px 0 0;font-size:11.5px;color:#a79fbd}
+.admin-reset-count:empty{display:none}
+.admin-reset-msg{margin:8px 0 0;font-size:11.5px;line-height:1.5;color:#86efac;min-height:14px}
+.admin-reset-msg:empty{display:none}
+
 @media(max-width:559px){
   .quest-meta{flex-direction:column;align-items:stretch}
   .quest-claim{width:100%}
@@ -4927,6 +4944,71 @@ h2 .creator-badge,h3 .creator-badge{vertical-align:-.1em}
 }
 
 
+
+/* ====================== NOUVELLE SAISON · ANNONCE DE RÉINITIALISATION ====================== */
+/* Même famille visuelle que l'annonce des Décos (aurore, rayons, confettis),
+   en violet : le ♻️ tourne lentement dans son halo, les packs Ultra offerts
+   tombent en éventail l'un après l'autre puis flottent, le badge ×N pulse. */
+.season-dialog{overflow:hidden;border-color:#c084fc66;
+  box-shadow:0 30px 90px -18px #000,0 0 0 1px #ffffff0a inset,0 0 60px -24px #c084fccc}
+.season-aurora{
+  background:radial-gradient(circle at 20% 15%,rgba(192,132,252,.3),transparent 55%),
+             radial-gradient(circle at 80% 25%,rgba(103,232,249,.26),transparent 55%),
+             radial-gradient(circle at 50% 85%,rgba(244,114,182,.26),transparent 60%);
+}
+.season-emblem{position:relative;z-index:1;width:92px;height:92px;margin:2px auto 10px;display:grid;place-items:center}
+.season-emblem-halo{position:absolute;inset:0;border-radius:50%;
+  background:radial-gradient(circle at 35% 30%,rgba(233,213,255,.55),rgba(192,132,252,.18) 60%,transparent 72%);
+  border:1px solid rgba(216,180,254,.45);
+  box-shadow:0 0 34px rgba(192,132,252,.45);
+  animation:promo-halo-breathe 2.6s ease-in-out infinite}
+.season-emblem-icon{position:relative;font-size:46px;line-height:1;display:inline-block;
+  filter:drop-shadow(0 6px 14px rgba(0,0,0,.5));
+  animation:seasonSpin 14s linear infinite}
+@keyframes seasonSpin{to{transform:rotate(360deg)}}
+.season-title{animation:promo-title-in .7s cubic-bezier(.2,1.1,.3,1) both}
+.season-title em{color:#d8b4fe;-webkit-text-fill-color:#d8b4fe}
+.season-sheet .promo-kicker{color:#e9d5ff}
+.season-gift{grid-template-columns:minmax(0,1fr);max-width:330px;margin-left:auto;margin-right:auto}
+.season-gift-item{position:relative;flex-direction:column;text-align:center;gap:4px;padding:14px 12px 12px;
+  border-color:rgba(192,132,252,.5);
+  background:linear-gradient(160deg,rgba(192,132,252,.16),rgba(255,255,255,.03))}
+.season-packs{position:relative;height:86px;width:100%;margin-bottom:6px;align-items:flex-end}
+.season-pack{position:absolute;bottom:0;left:50%;width:78px;height:78px;margin-left:-39px;
+  transform-origin:50% 90%;
+  animation:seasonPackIn .75s cubic-bezier(.2,1.25,.3,1) both;
+  animation-delay:calc(.25s + var(--i,0) * .13s)}
+.season-pack img{width:100%;height:100%;object-fit:contain;
+  filter:drop-shadow(0 8px 16px rgba(0,0,0,.5));
+  animation:decoGiftFloat 2.8s ease-in-out infinite;
+  animation-delay:calc(var(--i,0) * .35s)}
+/* Éventail : les trois packs, celui du centre devant. Les variables --dx / --rot
+   servent à la pose finale (et au repli sans animation). */
+.season-pack:nth-child(1){--rot:-22deg;--dx:-58px;z-index:1}
+.season-pack:nth-child(2){--rot:0deg;--dx:0px;bottom:8px;z-index:3}
+.season-pack:nth-child(3){--rot:22deg;--dx:58px;z-index:2}
+@keyframes seasonPackIn{
+  from{opacity:0;transform:translate(var(--dx,0px),26px) rotate(calc(var(--rot,0deg) - 14deg)) scale(.7)}
+  to{opacity:1;transform:translate(var(--dx,0px),0) rotate(var(--rot,0deg)) scale(1)}
+}
+.season-x3{right:-4px;top:-12px;width:58px;height:58px;transform:rotate(-9deg);
+  background:linear-gradient(140deg,#f5d0fe,#c084fc 52%,#f0abfc);
+  animation:promo-badge-pop .8s .7s cubic-bezier(.2,1.5,.4,1) both, promo-badge-pulse 2.6s 1.6s ease-in-out infinite}
+.season-x3 b{font-size:17px;margin-top:5px}
+.season-nogift{margin:0 auto 12px;max-width:40ch;font-size:12.5px;line-height:1.5;color:#d8b4fe}
+.season-preview{margin-top:2px}
+.season-preview img{border-radius:22px;background:#0016fd}
+.season-hint{color:#c4b5fd}
+@media(max-width:460px){
+  .season-gift-item{flex-direction:column;text-align:center;gap:4px;padding:14px 12px 12px}
+  .season-packs{height:86px;width:100%;margin-bottom:6px}
+}
+@media(prefers-reduced-motion:reduce){
+  .season-emblem-icon,.season-emblem-halo,.season-title,.season-pack,.season-pack img,.season-x3,
+  .season-dialog .deco-confetti i,.season-aurora,.season-dialog .promo-rays{animation:none!important}
+  .season-pack{opacity:1;transform:translate(var(--dx,0px),0) rotate(var(--rot,0deg))}
+  .season-pack img,.season-title,.season-x3{opacity:1;transform:none}
+}
 
 /* ==========================================================================
    ANIMATIONS PREMIUM — couche additive (à garder en fin de fichier)

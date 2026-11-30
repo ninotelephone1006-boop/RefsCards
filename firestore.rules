@@ -2,6 +2,19 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    // Compte propriétaire du jeu (ADMIN_EMAIL dans app.js) : le seul à
+    // pouvoir réinitialiser l'économie de TOUS les joueurs depuis le panneau
+    // d'administration (Compte → 🛠️ Administration → ♻️ Réinitialiser le
+    // jeu). Les règles ci-dessous ne lui accordent que cet usage précis :
+    // remettre une sauvegarde / des statistiques publiques à l'état « nouvelle
+    // partie », lister et supprimer les annonces, négociations, cadeaux et
+    // défis. Il ne peut ni lire une sauvegarde précise, ni changer un pseudo,
+    // une photo, un code ami, une liste d'amis ou un décor.
+    function isGameOwner() {
+      return request.auth != null
+        && request.auth.token.email == 'ninotelephone1006@gmail.com';
+    }
+
     // Sauvegarde privée du joueur : pièces, collection, liste d'amis, compteurs,
     // inventaire de packs (Shop) et calendrier de connexion (récompenses
     // quotidiennes de mieux en mieux).
@@ -9,9 +22,84 @@ service cloud.firestore {
       function ownsSave() {
         return request.auth != null && request.auth.uid == userId;
       }
+      /* État « nouvelle partie » écrit par la réinitialisation globale. Le
+         propriétaire ne peut écrire QUE cet état exact (pièces, cartes, packs
+         et progression à zéro, pack de début ré-offert, génération incrémentée,
+         cadeau de nouvelle saison : `resetGift` Pack Ultra, 0 à 10, et
+         exactement autant dans packStock.ultra) et ne toucher à rien d'autre :
+         amis, chapeaux et drapeaux de récompense restent ceux du joueur. Les
+         anciens champs hérités (questBaseline, freeDate, freeUsed) doivent
+         avoir disparu. */
+      function freshSave() {
+        let d = request.resource.data;
+        let stock = d.packStock;
+        return d.diff(resource.data).affectedKeys().hasOnly([
+            'coins', 'firstPack', 'collection', 'packsOpened', 'packStock',
+            'fusions', 'packsBought', 'freePacks', 'marketSales', 'marketEarned', 'marketBuys',
+            'xp', 'quests', 'achievements', 'notifications',
+            'streakDate', 'streak', 'claimedDays',
+            'questBaseline', 'freeDate', 'freeUsed', 'resetGen', 'resetGift', 'updatedAt'])
+          && d.coins is int && d.coins == 0
+          && d.firstPack == true
+          && d.collection is list && d.collection.size() == 0
+          && d.packsOpened is int && d.packsOpened == 0
+          && stock is map
+          && stock.keys().hasOnly(['classic', 'rare', 'legend', 'video', 'ultra', 'doubleRare'])
+          && stock.classic is int && stock.classic == 0
+          && stock.rare is int && stock.rare == 0
+          && stock.legend is int && stock.legend == 0
+          && stock.video is int && stock.video == 0
+          && stock.ultra is int
+          && d.resetGift is int && d.resetGift >= 0 && d.resetGift <= 10
+          && stock.ultra == d.resetGift
+          && (!('doubleRare' in stock) || (stock.doubleRare is int && stock.doubleRare == 0))
+          && d.fusions is int && d.fusions == 0
+          && d.packsBought is int && d.packsBought == 0
+          && d.freePacks is int && d.freePacks == 0
+          && d.marketSales is int && d.marketSales == 0
+          && d.marketEarned is int && d.marketEarned == 0
+          && d.marketBuys is int && d.marketBuys == 0
+          && d.xp is int && d.xp == 0
+          && d.quests is list && d.quests.size() == 0
+          && d.achievements is list && d.achievements.size() == 0
+          && d.notifications is list && d.notifications.size() == 0
+          && d.streakDate is string && d.streakDate.size() == 0
+          && d.streak is int && d.streak == 0
+          && d.claimedDays is list && d.claimedDays.size() == 0
+          && d.resetGen is int
+          && d.resetGen == resource.data.get('resetGen', 0) + 1
+          && !('questBaseline' in d)
+          && !('freeDate' in d)
+          && !('freeUsed' in d)
+          && d.updatedAt is timestamp;
+      }
       allow read: if ownsSave();
+      /* Réinitialisation globale : le propriétaire liste les sauvegardes
+         (identifiants seuls) mais ne peut en lire aucune individuellement. */
+      allow list: if isGameOwner();
       allow create, update: if ownsSave()
-        && request.resource.data.keys().hasOnly(['coins', 'firstPack', 'collection', 'friends', 'packsOpened', 'packStock', 'decoOwned', 'decoEquipped', 'decoReleaseClaimed', 'streakDate', 'streak', 'claimedDays', 'fusions', 'packsBought', 'freePacks', 'marketSales', 'marketEarned', 'marketBuys', 'xp', 'quests', 'questBaseline', 'achievements', 'notifications', 'leaderboardAnnounced', 'updatedAt', 'freeDate', 'freeUsed'])
+        && request.resource.data.keys().hasOnly(['coins', 'firstPack', 'collection', 'friends', 'packsOpened', 'packStock', 'decoOwned', 'decoEquipped', 'decoReleaseClaimed', 'streakDate', 'streak', 'claimedDays', 'fusions', 'packsBought', 'freePacks', 'marketSales', 'marketEarned', 'marketBuys', 'xp', 'quests', 'questBaseline', 'achievements', 'notifications', 'leaderboardAnnounced', 'resetGen', 'resetGift', 'updatedAt', 'freeDate', 'freeUsed'])
+        /* `resetGen` : numéro de génération de la sauvegarde, incrémenté par
+           chaque réinitialisation globale. Le jeu l'envoie à chaque
+           sauvegarde : un joueur qui avait le jeu ouvert pendant la
+           réinitialisation (génération ancienne) se voit refuser l'écriture
+           au lieu de réécrire ses anciennes cartes ; le jeu recharge alors sa
+           sauvegarde. Un document qui n'a pas encore de génération vaut 0. */
+        && (!('resetGen' in request.resource.data)
+            || (request.resource.data.resetGen is int
+                && request.resource.data.resetGen >= 0
+                && request.resource.data.resetGen <= 1000000))
+        && (!('resetGen' in request.resource.data)
+            || resource == null
+            || !('resetGen' in resource.data)
+            || request.resource.data.resetGen == resource.data.resetGen)
+        /* `resetGift` : nombre de Pack Ultra crédités par la dernière
+           réinitialisation (présenté par l'annonce « Nouvelle saison »). Le
+           joueur le conserve tel quel d'une sauvegarde à l'autre. */
+        && (!('resetGift' in request.resource.data)
+            || (request.resource.data.resetGift is int
+                && request.resource.data.resetGift >= 0
+                && request.resource.data.resetGift <= 10))
         && (!('decoReleaseClaimed' in request.resource.data) || request.resource.data.decoReleaseClaimed is bool)
         && request.resource.data.coins is int
         && request.resource.data.coins >= 0
@@ -88,6 +176,10 @@ service cloud.firestore {
             || (request.resource.data.claimedDays is list
                 && request.resource.data.claimedDays.size() <= 31))
         && request.resource.data.updatedAt is timestamp;
+      // Réinitialisation globale (panneau d'administration) : seul le compte
+      // propriétaire, et uniquement vers l'état « nouvelle partie » défini
+      // par freshSave() — rien d'autre ne peut être modifié.
+      allow update: if isGameOwner() && freshSave();
       allow delete: if false;
     }
 
@@ -129,6 +221,23 @@ service cloud.firestore {
         // tout le monde, sans notification. Seul ce compte peut l'écrire.
         && (!('decoLayout' in request.resource.data)
             || request.auth.token.email == 'ninotelephone1006@gmail.com');
+      /* Réinitialisation globale : le propriétaire peut remettre à zéro les
+         statistiques PUBLIQUES d'un joueur (miroirs de sa sauvegarde :
+         pièces, boosters ouverts, cartes, meilleure rareté) — jamais son
+         pseudo, sa photo, son code ami, ses amis, son décor, son drapeau
+         `creator` ni le réglage global des chapeaux. */
+      function freshProfileStats() {
+        let d = request.resource.data;
+        return d.diff(resource.data).affectedKeys().hasOnly(['coins', 'packsOpened', 'totalCards', 'uniqueCards', 'bestRarity', 'collection', 'updatedAt'])
+          && d.coins is int && d.coins == 0
+          && d.packsOpened is int && d.packsOpened == 0
+          && d.totalCards is int && d.totalCards == 0
+          && d.uniqueCards is int && d.uniqueCards == 0
+          && d.bestRarity == null
+          && d.collection is list && d.collection.size() == 0
+          && d.updatedAt is timestamp;
+      }
+      allow update: if isGameOwner() && freshProfileStats();
       allow delete: if false;
     }
 
@@ -287,6 +396,9 @@ service cloud.firestore {
         return resource.data.status == 'open';
       }
       allow read: if signedIn() && (resource.data.sellerUid == request.auth.uid || listed());
+      // Réinitialisation globale : le propriétaire liste (identifiants seuls)
+      // et supprime toutes les annonces, y compris vendues ou retirées.
+      allow list: if isGameOwner();
       allow create: if signedIn() && (
         // Carte mise en vente : 1 exemplaire retiré de la collection.
         (request.resource.data.keys().hasOnly(['sellerUid', 'cardId', 'price', 'status', 'buyerUid', 'createdAt'])
@@ -351,7 +463,7 @@ service cloud.firestore {
           && afterSave().collection == beforeSave().collection
           && stockUnchanged())
       );
-      allow delete: if false;
+      allow delete: if isGameOwner();
     }
 
     // Les négociations ne réservent ni pièces ni carte : l'achat final est
@@ -365,6 +477,9 @@ service cloud.firestore {
       function priceValid() { return request.resource.data.price is int && request.resource.data.price >= 0
         && request.resource.data.price < resource.data.listingPrice; }
       allow read: if party();
+      // Réinitialisation globale : le propriétaire liste et supprime les
+      // négociations (elles référencent des annonces qui disparaissent).
+      allow list: if isGameOwner();
       allow create: if signedIn()
         && request.resource.data.keys().hasOnly(['listingId', 'sellerUid', 'buyerUid', 'cardId', 'listingPrice', 'price', 'status', 'turn', 'createdAt'])
         && request.resource.data.listingId is string
@@ -388,7 +503,7 @@ service cloud.firestore {
           && getAfter(/databases/$(database)/documents/marketListings/$(resource.data.listingId)).data.offerId == offerId
           && getAfter(/databases/$(database)/documents/marketListings/$(resource.data.listingId)).data.buyerUid == request.auth.uid)
       );
-      allow delete: if false;
+      allow delete: if isGameOwner();
     }
 
     match /coinGifts/{giftId} {
@@ -400,6 +515,9 @@ service cloud.firestore {
           || (afterSave().packStock == beforeSave().packStock);
       }
       allow read: if signedIn() && (resource.data.fromUid == request.auth.uid || resource.data.toUid == request.auth.uid);
+      // Réinitialisation globale : le propriétaire liste et supprime les
+      // cadeaux en attente (les pièces, elles, sont remises à zéro partout).
+      allow list: if isGameOwner();
       allow create: if signedIn()
         && request.resource.data.keys().hasOnly(['fromUid', 'toUid', 'amount', 'status', 'createdAt'])
         && request.resource.data.fromUid == request.auth.uid
@@ -427,7 +545,7 @@ service cloud.firestore {
           && afterSave().collection == beforeSave().collection
           && stockUnchanged())
       );
-      allow delete: if false;
+      allow delete: if isGameOwner();
     }
 
     // Jeux : pile ou face 1v1 entre amis. coinFlips/{id} porte le défi :
@@ -455,6 +573,9 @@ service cloud.firestore {
       }
       allow read: if signedIn()
         && (resource.data.fromUid == request.auth.uid || resource.data.toUid == request.auth.uid);
+      // Réinitialisation globale : le propriétaire liste et supprime les
+      // défis en cours (les mises, elles, sont remises à zéro partout).
+      allow list: if isGameOwner();
       // Création du défi : la mise du créateur est réservée dans sa sauvegarde.
       allow create: if signedIn()
         && request.resource.data.keys().hasOnly(['fromUid', 'toUid', 'fromChoice', 'amount', 'status', 'createdAt'])
@@ -504,7 +625,7 @@ service cloud.firestore {
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
           && coinsOnly(resource.data.amount))
       );
-      allow delete: if false;
+      allow delete: if isGameOwner();
     }
 
     // Les anciennes propositions d'échange (trades/) sont désactivées :

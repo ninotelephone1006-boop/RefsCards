@@ -25,10 +25,12 @@ const KEYWORDS = new Set([
 const known = new Set(keyframes);
 const missing = new Set();
 for (const match of css.matchAll(/animation(?:-name)?\s*:\s*([^;}]+)/g)) {
+  /* Les durées / angles sont retirés, mais pas les chiffres DANS un nom
+     (`rf2-count` doit rester `rf2-count`, sinon il ne resterait que `rf`). */
   let value = match[1]
     .replace(/var\([^)]*\)/g, ' ')
     .replace(/(?:cubic-bezier|steps)\([^)]*\)/g, ' ')
-    .replace(/\d*\.?\d+(?:ms|s|deg|%)?/g, ' ');
+    .replace(/(?<![\w-])\d*\.?\d+(?:ms|s|deg|%)?(?![\w-])/g, ' ');
   for (const token of value.split(/[\s,]+/)) {
     if (!/^[a-z][\w-]*$/i.test(token)) continue;
     if (KEYWORDS.has(token.toLowerCase())) continue;
