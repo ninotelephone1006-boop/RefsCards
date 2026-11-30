@@ -15,6 +15,31 @@ service cloud.firestore {
         && request.auth.token.email == 'ninotelephone1006@gmail.com';
     }
 
+    // Gestionnaire du catalogue : accès réservé aux deux créateurs nommés.
+    function isCardEditor() {
+      return request.auth != null
+        && request.auth.token.email in ['ninotelephone1006@gmail.com', 'beetrootsttt@gmail.com'];
+    }
+
+    // Catalogue partagé. Les joueurs connectés lisent les cartes publiées ;
+    // seuls les deux éditeurs peuvent créer une entrée. Les entrées publiées
+    // ne sont pas modifiables/supprimables depuis le client.
+    match /customCards/{cardId} {
+      function validCard() {
+        return request.resource.data.keys().hasOnly(['name', 'description', 'rarity', 'mediaType', 'mediaUrl', 'createdBy', 'createdAt'])
+          && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 60
+          && request.resource.data.description is string && request.resource.data.description.size() > 0 && request.resource.data.description.size() <= 240
+          && request.resource.data.rarity in ['common', 'uncommon', 'rare', 'superrare', 'epic', 'ultraepic', 'legendary', 'mythic', 'divine', 'secret', 'ultrasecret', 'hypersecret', 'unique']
+          && request.resource.data.mediaType in ['image', 'video']
+          && request.resource.data.mediaUrl is string && request.resource.data.mediaUrl.size() <= 2048
+          && request.resource.data.createdBy == request.auth.token.email
+          && request.resource.data.createdAt == request.time;
+      }
+      allow read: if request.auth != null;
+      allow create: if isCardEditor() && validCard();
+      allow update, delete: if false;
+    }
+
     // Économie : les pièces sont créées par le jeu (récompenses de cartes,
     // quêtes, cadeau du jour, primes de bienvenue et de saison…). Un compte
     // neuf est donc une source de pièces « fraîche » : créer des comptes

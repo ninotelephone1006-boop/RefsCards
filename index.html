@@ -9,7 +9,7 @@
   <!-- Version du site : relue par version-check.js. Incrémente-la à chaque
        déploiement (avec les ?v= des fichiers modifiés) : un onglet déjà
        ouvert comparera sa version à celle-ci et proposera de recharger. -->
-  <meta name="app-version" content="2026.11.30-3">
+  <meta name="app-version" content="2026.11.30-4">
   <!-- Logo du jeu (RF doré) : icône de l'onglet, de l'écran d'accueil iPhone /
        Android (PWA) et de la fenêtre autonome. Les fichiers sont dans
        assets/icons/ ; manifest.webmanifest décrit l'installation. -->
@@ -25,13 +25,14 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=2026.11.30-3">
+  <link rel="stylesheet" href="styles.css?v=2026.11.30-4">
   <link rel="stylesheet" href="pixel-theme.css?v=2026.11.28-8">
   <!-- Les SDK Firebase « compat » sont des scripts classiques (UMD) : ils
        exposent l'objet global `firebase` utilisé par app.js. -->
   <script src="https://www.gstatic.com/firebasejs/13.4.0/firebase-app-compat.js" defer></script>
   <script src="https://www.gstatic.com/firebasejs/13.4.0/firebase-auth-compat.js" defer></script>
   <script src="https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore-compat.js" defer></script>
+  <script src="https://www.gstatic.com/firebasejs/13.4.0/firebase-storage-compat.js" defer></script>
   <!-- Scripts locaux : volontairement SANS type="module". cards.js, audio.js et
        app.js se partagent des variables globales (cardsDatabase, Sound, …) ;
        en modules, chaque fichier aurait sa propre portée et app.js ne verrait
@@ -51,7 +52,7 @@
        rechargement automatique). Indépendant de app.js : le bandeau
        fonctionne même si une ancienne version est restée en cache. -->
   <script src="version-check.js?v=2026.11.26-2" defer></script>
-  <script src="app.js?v=2026.11.30-3" defer></script>
+  <script src="app.js?v=2026.11.30-4" defer></script>
   <!-- Filet de sécurité : si les scripts locaux ne démarrent pas (ancienne
        version en cache, script bloqué, syntaxe invalide…), le clic sur
        « Se connecter avec Google » affiche une explication au lieu de rester
@@ -633,8 +634,13 @@
           <section class="admin-panel" id="admin-panel" hidden aria-labelledby="admin-panel-title">
             <div class="admin-panel-head">
               <h3 id="admin-panel-title">🛠️ Administration</h3>
-              <p class="admin-panel-sub">Visible uniquement par le compte propriétaire.</p>
+              <p class="admin-panel-sub">Visible uniquement par les comptes créateurs autorisés.</p>
             </div>
+            <nav class="admin-tabs" aria-label="Outils du compte créateur" role="tablist">
+              <button class="admin-tab is-active" id="admin-tools-tab" type="button" role="tab" aria-selected="true" aria-controls="admin-tools-panel">⚙️ Administration</button>
+              <button class="admin-tab" id="admin-cards-tab" type="button" role="tab" aria-selected="false" aria-controls="admin-cards-panel" hidden>🃏 Ajouter une carte</button>
+            </nav>
+            <div id="admin-tools-panel" role="tabpanel" aria-labelledby="admin-tools-tab">
             <div class="admin-row">
               <label for="admin-coins">🪙 Pièces</label>
               <input id="admin-coins" type="number" min="0" max="1000000000" step="1" inputmode="numeric" autocomplete="off">
@@ -753,7 +759,30 @@
               <p class="admin-reset-count" id="admin-reset-count"></p>
               <p class="admin-reset-msg" id="admin-reset-msg" role="status"></p>
             </section>
-
+            </div>
+            <section class="admin-cards-panel" id="admin-cards-panel" role="tabpanel" aria-labelledby="admin-cards-tab" hidden>
+              <h4>🃏 Ajouter une carte au catalogue</h4>
+              <p class="admin-cards-intro">Choisis un visuel, complète les informations et publie. La carte apparaîtra dans le catalogue et les boosters de tous les joueurs.</p>
+              <form id="admin-card-create-form" class="admin-card-form">
+                <label for="admin-card-media">Image ou vidéo (PNG, JPG, WEBP, MP4, WEBM)</label>
+                <input id="admin-card-media" type="file" accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/webm" required>
+                <label for="admin-card-name">Nom</label>
+                <input id="admin-card-name" type="text" maxlength="60" required placeholder="Nom de la carte">
+                <label for="admin-card-description">Description</label>
+                <textarea id="admin-card-description" maxlength="240" required rows="3" placeholder="Description de la carte"></textarea>
+                <label for="admin-card-rarity">Rareté</label>
+                <select id="admin-card-rarity" required>
+                  <option value="common">Commune</option><option value="uncommon">Inhabituelle</option>
+                  <option value="rare">Rare</option><option value="superrare">Super Rare</option>
+                  <option value="epic">Épique</option><option value="ultraepic">Ultra épique</option>
+                  <option value="legendary">Légendaire</option><option value="mythic">Mythique</option>
+                  <option value="divine">Divine</option><option value="secret">Secrète</option>
+                  <option value="ultrasecret">Ultra Secrète</option><option value="hypersecret">Hyper Secrète</option><option value="unique">Unique</option>
+                </select>
+                <button class="mini-btn primary" id="admin-card-create-submit" type="submit">Téléverser et publier</button>
+              </form>
+              <p class="admin-card-create-msg" id="admin-card-create-msg" role="status" aria-live="polite"></p>
+            </section>
           </section>
         </div>
       </section>

@@ -5324,3 +5324,18 @@ h2 .creator-badge,h3 .creator-badge{vertical-align:-.1em}
 @keyframes rf2-reveal{0%{opacity:0;scale:2.6;rotate:-10deg;filter:blur(8px)}55%{opacity:1;scale:.9;rotate:3deg;filter:blur(0)}78%{scale:1.08;rotate:-1deg}100%{scale:1;rotate:0deg}}
 
 } /* fin des 20 animations */
+
+/* Onglet de publication du catalogue — réservé aux éditeurs autorisés. */
+.admin-tabs{display:flex;gap:8px;margin:0 0 14px;padding-bottom:10px;border-bottom:1px solid #ffffff14}
+.admin-tab{border:1px solid #ffffff20;border-radius:10px;background:#171325;color:#cfc5e7;padding:9px 12px;font:700 12px 'DM Sans',sans-serif;cursor:pointer}
+.admin-tab.is-active{border-color:#fbbf2480;background:#352912;color:#ffe7a3}
+.admin-cards-panel{padding:12px;border:1px solid #fbbf2430;border-radius:12px;background:#17132580}
+.admin-cards-panel h4{margin:0;font:800 15px 'Space Grotesk',sans-serif;color:#fde68a}
+.admin-cards-intro{font-size:12px;line-height:1.5;color:#a79fbd}
+.admin-card-form{display:grid;gap:8px}
+.admin-card-form label{font-size:12px;font-weight:700;color:#d6cdec}
+.admin-card-form input,.admin-card-form textarea,.admin-card-form select{width:100%;min-width:0;box-sizing:border-box;border:1px solid #ffffff22;border-radius:9px;background:#100d1b;color:#f8f5ff;padding:10px;font:inherit}
+.admin-card-form input[type=file]{font-size:11px}
+.admin-card-form textarea{resize:vertical}
+.admin-card-create-msg{min-height:16px;margin:10px 0 0;color:#86efac;font-size:12px}
+.admin-card-create-msg:empty{display:none}

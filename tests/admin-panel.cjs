@@ -119,6 +119,24 @@ async function boot(email) {
     console.log('PASS joueur normal : panneau admin invisible');
   }
 
+  /* L'autre éditeur ne reçoit que l'onglet de publication, pas les outils
+        réservés au propriétaire principal. */
+  {
+    const { w, doc } = await boot('Beetrootsttt@gmail.com');
+    doc.querySelector('[data-tab="account"]').click();
+    await wait(30);
+    assert.equal(doc.getElementById('admin-panel').hidden, false,
+      'le second éditeur voit le panneau de publication');
+    assert.equal(doc.getElementById('admin-cards-tab').hidden, false,
+      'le second éditeur voit l’onglet Ajouter une carte');
+    assert.equal(doc.getElementById('admin-tools-tab').hidden, true,
+      'le second éditeur ne voit pas les outils admin du propriétaire');
+    assert.equal(doc.getElementById('admin-cards-panel').hidden, false,
+      'le second éditeur arrive directement sur le formulaire de carte');
+    w.close();
+    console.log('PASS second éditeur : accès limité à l’ajout de cartes');
+  }
+
   /* 2. Le compte propriétaire voit le panneau, pré-rempli avec son état. */
   {
     const { w, doc } = await boot(ADMIN_EMAIL);
