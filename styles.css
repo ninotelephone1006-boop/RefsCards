@@ -4448,6 +4448,7 @@ body:has(.inspect.is-open) .update-banner{display:none}
   transition: opacity .4s ease;
 }
 .mega-opening.is-results .mega-beams { opacity: .22; }
+.mega-opening.is-highlight .mega-beams { opacity: .8; }
 .mega-flash {
   position: absolute;
   inset: 0;
@@ -4572,6 +4573,59 @@ body:has(.inspect.is-open) .update-banner{display:none}
   transition: background .18s, transform .18s var(--ease-spring);
 }
 .mega-skip:hover { background: #ffffff22; transform: translateY(-1px); }
+
+/* --- Révélation prioritaire des cartes au-dessus de Divine --- */
+.mega-highlight {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  width: min(92vw, 560px);
+  max-height: 100%;
+  padding: 24px 16px calc(24px + env(safe-area-inset-bottom));
+  text-align: center;
+  animation: mega-highlight-in .75s cubic-bezier(.16, 1, .3, 1) both;
+}
+.mega-highlight[hidden] { display: none; }
+.mega-highlight-card {
+  position: relative;
+  width: min(56vw, 250px);
+  aspect-ratio: 5 / 7;
+  border-radius: 16px;
+  background: #120b1e;
+  box-shadow: 0 0 0 2px #fff8, 0 0 26px 8px var(--mega-a), 0 0 90px 20px color-mix(in srgb, var(--mega-b) 70%, transparent);
+  animation: mega-highlight-card-in .9s cubic-bezier(.16, 1, .3, 1) .12s both;
+}
+.mega-highlight-card::before {
+  content: '';
+  position: absolute;
+  z-index: 2;
+  inset: -12px;
+  border: 1px solid color-mix(in srgb, var(--mega-a) 88%, #fff);
+  border-radius: 21px;
+  opacity: .8;
+  pointer-events: none;
+  animation: mega-highlight-ring 1.8s ease-out infinite;
+}
+.mega-highlight-card .cf {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 32px color-mix(in srgb, var(--mega-a) 55%, transparent);
+}
+.mega-highlight .mega-kicker { animation: mega-highlight-title .5s ease-out .16s both; }
+.mega-highlight .mega-title { animation: mega-highlight-title .6s ease-out .25s both; }
+@keyframes mega-highlight-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes mega-highlight-title { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+@keyframes mega-highlight-card-in {
+  0% { opacity: 0; transform: translateY(38px) scale(.5) rotateY(85deg) rotate(-6deg); filter: brightness(2.5); }
+  65% { opacity: 1; transform: translateY(-5px) scale(1.06) rotateY(-8deg) rotate(2deg); filter: brightness(1.5); }
+  100% { opacity: 1; transform: none; filter: brightness(1); }
+}
+@keyframes mega-highlight-ring { 0% { transform: scale(.88); opacity: .8; } 100% { transform: scale(1.12); opacity: 0; } }
 
 /* --- Butin total --- */
 .mega-results {
