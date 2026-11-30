@@ -15,6 +15,29 @@ service cloud.firestore {
         && request.auth.token.email == 'ninotelephone1006@gmail.com';
     }
 
+    // Économie : les pièces sont créées par le jeu (récompenses de cartes,
+    // quêtes, cadeau du jour, primes de bienvenue et de saison…). Un compte
+    // neuf est donc une source de pièces « fraîche » : créer des comptes
+    // secondaires pour reverser leur prime au compte principal est
+    // exactement ce que cherche un tricheur. Le serveur vérifie le sceau
+    // d'inscription de la sauvegarde (createdAt) : tant qu'il a moins de
+    // 48 heures, le compte ne peut ni envoyer de pièces (cadeau, mise au
+    // pile ou face, vente), ni encaisser un transfert reçu (récupération,
+    // gain, achat). Le solde reste intact :
+    // les pièces s'accumulent et deviennent transférables (ou se dépensent au
+    // Shop) une fois le délai passé. Personne ne peut raccourcir ce délai :
+    // le sceau est un horodatage serveur immuable, comparé à request.time.
+    // Un document sans sceau est soit une inscription en cours (le sceau
+    // arrive avec la première sauvegarde), soit un joueur d'avant ce
+    // correctif : on ne le bloque donc pas ici (le client, lui, bloque le
+    // compte en cours d'inscription). Pour changer la durée, modifie
+    // uniquement le `duration.value()` ci-dessous.
+    function transferUnlocked() {
+      return request.auth != null
+        && (get(/databases/$(database)/documents/playerSaves/$(request.auth.uid)).data.get('createdAt', request.time)
+              + duration.value(48, 'h')) <= request.time;
+    }
+
     // Sauvegarde privée du joueur : pièces, collection, liste d'amis, compteurs,
     // inventaire de packs (Shop) et calendrier de connexion (récompenses
     // quotidiennes de mieux en mieux).
@@ -38,7 +61,7 @@ service cloud.firestore {
             'fusions', 'packsBought', 'freePacks', 'marketSales', 'marketEarned', 'marketBuys',
             'xp', 'quests', 'achievements', 'notifications',
             'streakDate', 'streak', 'claimedDays',
-            'questBaseline', 'freeDate', 'freeUsed', 'resetGen', 'resetGift', 'updatedAt'])
+            'questBaseline', 'freeDate', 'freeUsed', 'resetGen', 'resetGift', 'createdAt', 'updatedAt'])
           && d.coins is int && d.coins == 0
           && d.firstPack == true
           && d.collection is list && d.collection.size() == 0
@@ -77,8 +100,37 @@ service cloud.firestore {
       /* Réinitialisation globale : le propriétaire liste les sauvegardes
          (identifiants seuls) mais ne peut en lire aucune individuellement. */
       allow list: if isGameOwner();
-      allow create, update: if ownsSave()
-        && request.resource.data.keys().hasOnly(['coins', 'firstPack', 'collection', 'friends', 'packsOpened', 'packStock', 'decoOwned', 'decoEquipped', 'decoReleaseClaimed', 'streakDate', 'streak', 'claimedDays', 'fusions', 'packsBought', 'freePacks', 'marketSales', 'marketEarned', 'marketBuys', 'xp', 'quests', 'questBaseline', 'achievements', 'notifications', 'leaderboardAnnounced', 'resetGen', 'resetGift', 'updatedAt', 'freeDate', 'freeUsed'])
+      /* `createdAt` : sceau d'inscription, horodatage SERVEUR posé à la
+         CRÉATION du document (nouveau compte) et jamais modifiable ensuite.
+         C'est lui qui date le compte pour le verrou anti-comptes multiples
+         (voir transferUnlocked plus bas).
+           - À l'inscription : le client envoie serverTimestamp() (le serveur
+             remplit son heure) ou, si le réseau ne répond pas, l'heure du
+             serveur qu'il a reçue (en-tête Date), tolérée à ±5 min. Il ne
+             peut donc pas antidater un compte.
+           - Ensuite : la valeur est figée. Impossible de rajeunir un compte
+             pour se débloquer, ni d'ajouter un sceau plus tard.
+           - Les sauvegardes créées AVANT ce champ n'en ont pas et restent
+             hors verrou (on ne pénalise pas les joueurs existants). */
+      function validSaveKeys() {
+        return request.resource.data.keys().hasOnly(['coins', 'firstPack', 'collection', 'friends', 'packsOpened', 'packStock', 'decoOwned', 'decoEquipped', 'decoReleaseClaimed', 'streakDate', 'streak', 'claimedDays', 'fusions', 'packsBought', 'freePacks', 'marketSales', 'marketEarned', 'marketBuys', 'xp', 'quests', 'questBaseline', 'achievements', 'notifications', 'leaderboardAnnounced', 'resetGen', 'resetGift', 'createdAt', 'updatedAt', 'freeDate', 'freeUsed']);
+      }
+      /* Inscription : sceau obligatoire. Un client modifié qui l'omettrait
+         serait de toute façon bloqué comme un compte neuf (transferUnlocked
+         traite l'absence de sceau comme une inscription en cours). */
+      function createdAtOnCreate() {
+        return 'createdAt' in request.resource.data
+          && request.resource.data.createdAt is timestamp
+          && request.resource.data.createdAt <= request.time
+          && request.resource.data.createdAt >= request.time - duration.value(5, 'm');
+      }
+      /* Ensuite : le sceau ne bouge plus (et reste absent s'il l'était). */
+      function createdAtKept() {
+        return request.resource.data.get('createdAt', 0) == resource.data.get('createdAt', 0);
+      }
+      /* Champs d'une sauvegarde : identiques à l'inscription et ensuite. */
+      function saveFieldsValid() {
+        return validSaveKeys()
         /* `resetGen` : numéro de génération de la sauvegarde, incrémenté par
            chaque réinitialisation globale. Le jeu l'envoie à chaque
            sauvegarde : un joueur qui avait le jeu ouvert pendant la
@@ -176,6 +228,11 @@ service cloud.firestore {
             || (request.resource.data.claimedDays is list
                 && request.resource.data.claimedDays.size() <= 31))
         && request.resource.data.updatedAt is timestamp;
+      }
+      // Inscription (nouvelle sauvegarde) : le sceau est obligatoire.
+      allow create: if ownsSave() && createdAtOnCreate() && saveFieldsValid();
+      // Ensuite : mêmes champs, sceau figé.
+      allow update: if ownsSave() && createdAtKept() && saveFieldsValid();
       // Réinitialisation globale (panneau d'administration) : seul le compte
       // propriétaire, et uniquement vers l'état « nouvelle partie » défini
       // par freshSave() — rien d'autre ne peut être modifié.
@@ -384,8 +441,12 @@ service cloud.firestore {
             : afterSave().packStock.rare == beforeSave().packStock.rare + 1
               && afterSave().packStock.classic == beforeSave().packStock.classic);
       }
+      /* Prix d'une annonce : au moins 1 pièce. Une vente à 0 pièce était un
+         don déguisé (compte secondaire → compte principal), hors du verrou
+         anti-comptes multiples. La revente à 0 n'a aucun intérêt : une
+         annonce peut toujours être annulée pour récupérer la carte. */
       function validPrice() {
-        return request.resource.data.price is int && request.resource.data.price >= 0 && request.resource.data.price <= 1000000000;
+        return request.resource.data.price is int && request.resource.data.price >= 1 && request.resource.data.price <= 1000000000;
       }
       function validStatusOpen() {
         return request.resource.data.status == 'open' && request.resource.data.buyerUid == '';
@@ -399,9 +460,16 @@ service cloud.firestore {
       // Réinitialisation globale : le propriétaire liste (identifiants seuls)
       // et supprime toutes les annonces, y compris vendues ou retirées.
       allow list: if isGameOwner();
+      /* Transfert de valeur : vendre ou acheter est un mouvement de pièces
+         entre deux comptes. Un compte de moins de 48 h ne peut donc pas
+         vendre (sinon il suffirait de gonfler un prix pour vider une prime),
+         ni acheter (sinon on viderait la prime d'un compte neuf en lui
+         achetant n'importe quoi). Retirer une annonce reste possible : la
+         carte revient au vendeur, aucune pièce ne circule. */
       allow create: if signedIn() && (
         // Carte mise en vente : 1 exemplaire retiré de la collection.
-        (request.resource.data.keys().hasOnly(['sellerUid', 'cardId', 'price', 'status', 'buyerUid', 'createdAt'])
+        (transferUnlocked()
+          && request.resource.data.keys().hasOnly(['sellerUid', 'cardId', 'price', 'status', 'buyerUid', 'createdAt'])
           && request.resource.data.sellerUid == request.auth.uid
           && request.resource.data.cardId is string && request.resource.data.cardId.size() > 0 && request.resource.data.cardId.size() <= 100
           && validPrice() && validStatusOpen()
@@ -411,7 +479,8 @@ service cloud.firestore {
           && stockUnchanged())
         ||
         // Pack mis en vente : 1 pack retiré de l'inventaire.
-        (request.resource.data.keys().hasOnly(['sellerUid', 'packType', 'price', 'status', 'buyerUid', 'createdAt'])
+        (transferUnlocked()
+          && request.resource.data.keys().hasOnly(['sellerUid', 'packType', 'price', 'status', 'buyerUid', 'createdAt'])
           && request.resource.data.sellerUid == request.auth.uid
           && (request.resource.data.packType == 'classic' || request.resource.data.packType == 'rare')
           && validPrice() && validStatusOpen()
@@ -431,7 +500,8 @@ service cloud.firestore {
         ||
         // L'acheteur paie et reçoit la carte / le pack dans la même transaction.
         // Marché global : l'acheteur n'a pas besoin d'être un ami du vendeur.
-        (resource.data.sellerUid != request.auth.uid && resource.data.status == 'open'
+        (transferUnlocked()
+          && resource.data.sellerUid != request.auth.uid && resource.data.status == 'open'
           && request.resource.data.status == 'sold' && request.resource.data.buyerUid == request.auth.uid
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'buyerUid'])
           && ('packType' in resource.data
@@ -441,7 +511,8 @@ service cloud.firestore {
         ||
         // Achat d'une offre acceptée : l'offre, l'annonce et la sauvegarde
         // changent atomiquement, sans permettre de réutiliser une acceptation.
-        (resource.data.sellerUid != request.auth.uid && resource.data.status == 'open'
+        (transferUnlocked()
+          && resource.data.sellerUid != request.auth.uid && resource.data.status == 'open'
           && !('packType' in resource.data)
           && request.resource.data.status == 'sold' && request.resource.data.buyerUid == request.auth.uid
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'buyerUid', 'price', 'offerId'])
@@ -518,7 +589,7 @@ service cloud.firestore {
       // Réinitialisation globale : le propriétaire liste et supprime les
       // cadeaux en attente (les pièces, elles, sont remises à zéro partout).
       allow list: if isGameOwner();
-      allow create: if signedIn()
+      allow create: if signedIn() && transferUnlocked()
         && request.resource.data.keys().hasOnly(['fromUid', 'toUid', 'amount', 'status', 'createdAt'])
         && request.resource.data.fromUid == request.auth.uid
         && request.resource.data.toUid is string && request.resource.data.toUid != request.auth.uid
@@ -529,8 +600,10 @@ service cloud.firestore {
         && afterSave().collection == beforeSave().collection
         && stockUnchanged();
       allow update: if signedIn() && (
-        // Le destinataire encaisse le cadeau une seule fois.
-        (resource.data.toUid == request.auth.uid
+        // Le destinataire encaisse le cadeau une seule fois. Lui aussi doit
+        // avoir passé le délai : on ne vide pas la prime d'un compte neuf en
+        // la récupérant depuis un compte plus ancien.
+        (resource.data.toUid == request.auth.uid && transferUnlocked()
           && resource.data.status == 'pending' && request.resource.data.status == 'claimed'
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
           && afterSave().coins == beforeSave().coins + resource.data.amount
@@ -577,7 +650,8 @@ service cloud.firestore {
       // défis en cours (les mises, elles, sont remises à zéro partout).
       allow list: if isGameOwner();
       // Création du défi : la mise du créateur est réservée dans sa sauvegarde.
-      allow create: if signedIn()
+      // Même verrou anti-comptes multiples que les cadeaux (voir coinGifts).
+      allow create: if signedIn() && transferUnlocked()
         && request.resource.data.keys().hasOnly(['fromUid', 'toUid', 'fromChoice', 'amount', 'status', 'createdAt'])
         && request.resource.data.fromUid == request.auth.uid
         && request.resource.data.toUid is string && request.resource.data.toUid != request.auth.uid
@@ -590,7 +664,7 @@ service cloud.firestore {
       allow update: if signedIn() && (
         // L'ami relève le défi : sa mise est réservée et le résultat fige
         // pile ou face — le gagnant est celui dont le côté est tombé.
-        (resource.data.toUid == request.auth.uid
+        (resource.data.toUid == request.auth.uid && transferUnlocked()
           && resource.data.status == 'pending' && request.resource.data.status == 'finished'
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['toBet', 'toChoice', 'result', 'winnerUid', 'status'])
           && request.resource.data.toBet is int
@@ -614,7 +688,8 @@ service cloud.firestore {
           && coinsOnly(0))
         ||
         // Le gagnant encaisse la cagnotte (les deux mises) une seule fois.
-        (resource.data.status == 'finished' && request.resource.data.status == 'claimed'
+        // Un compte encore sous verrou ne peut pas l'encaisser.
+        (transferUnlocked() && resource.data.status == 'finished' && request.resource.data.status == 'claimed'
           && resource.data.winnerUid == request.auth.uid
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
           && coinsOnly(resource.data.amount + resource.data.toBet))

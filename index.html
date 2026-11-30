@@ -9,7 +9,7 @@
   <!-- Version du site : relue par version-check.js. Incrémente-la à chaque
        déploiement (avec les ?v= des fichiers modifiés) : un onglet déjà
        ouvert comparera sa version à celle-ci et proposera de recharger. -->
-  <meta name="app-version" content="2026.11.30-2">
+  <meta name="app-version" content="2026.11.30-3">
   <!-- Logo du jeu (RF doré) : icône de l'onglet, de l'écran d'accueil iPhone /
        Android (PWA) et de la fenêtre autonome. Les fichiers sont dans
        assets/icons/ ; manifest.webmanifest décrit l'installation. -->
@@ -25,7 +25,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=2026.11.30-2">
+  <link rel="stylesheet" href="styles.css?v=2026.11.30-3">
   <link rel="stylesheet" href="pixel-theme.css?v=2026.11.28-8">
   <!-- Les SDK Firebase « compat » sont des scripts classiques (UMD) : ils
        exposent l'objet global `firebase` utilisé par app.js. -->
@@ -51,7 +51,7 @@
        rechargement automatique). Indépendant de app.js : le bandeau
        fonctionne même si une ancienne version est restée en cache. -->
   <script src="version-check.js?v=2026.11.26-2" defer></script>
-  <script src="app.js?v=2026.11.30-2" defer></script>
+  <script src="app.js?v=2026.11.30-3" defer></script>
   <!-- Filet de sécurité : si les scripts locaux ne démarrent pas (ancienne
        version en cache, script bloqué, syntaxe invalide…), le clic sur
        « Se connecter avec Google » affiche une explication au lieu de rester
@@ -596,6 +596,9 @@
             <p class="profile-msg" id="profile-msg" role="status"></p>
           </div>
 
+          <!-- Compte récent (verrou anti-comptes multiples) : les transferts de
+               pièces se débloquent 48 h après la création du compte. -->
+          <p class="profile-msg transfer-lock" id="transfer-lock" role="status" hidden></p>
           <div class="stats-grid" id="stats-grid" aria-label="Mes statistiques"></div>
           <div class="rarity-breakdown" id="rarity-breakdown" aria-label="Cartes par rareté"></div>
 
@@ -831,7 +834,7 @@
                     </div>
                     <label for="market-price">Prix par carte (en pièces, libre)</label>
                     <div class="market-price-wrap">
-                      <input id="market-price" type="number" min="0" max="1000000000" step="1" required placeholder="Prix libre">
+                      <input id="market-price" type="number" min="1" max="1000000000" step="1" required placeholder="Prix libre">
                       <button class="mini-btn market-price-suggest" id="market-suggest-price" type="button" title="Remplir avec le prix conseillé">Prix conseillé</button>
                     </div>
                     <button class="mini-btn primary" id="market-submit" type="submit">Mettre en vente</button>
@@ -858,7 +861,7 @@
                     </div>
                     <label for="pack-market-price">Prix par pack (en pièces, libre)</label>
                     <div class="market-price-wrap">
-                      <input id="pack-market-price" type="number" min="0" max="1000000000" step="1" required placeholder="Prix libre">
+                      <input id="pack-market-price" type="number" min="1" max="1000000000" step="1" required placeholder="Prix libre">
                       <button class="mini-btn market-price-suggest" id="pack-market-suggest-price" type="button" title="Remplir avec le prix conseillé">Prix conseillé</button>
                     </div>
                     <button class="mini-btn primary" id="pack-market-submit" type="submit">Mettre les packs en vente</button>
@@ -932,6 +935,7 @@
                 <input id="gift-amount" type="number" min="1" max="1000000000" step="1" required placeholder="Montant">
                 <button class="mini-btn primary" type="submit">Donner</button>
               </form>
+              <p class="online-msg" id="gift-lock-hint" role="status" hidden></p>
               <h4>🏪 Son marché</h4>
               <p class="online-empty">Les cartes et packs que cet ami met en vente, avec le nombre disponible et son prix. Choisis combien en acheter, puis confirme.</p>
               <div id="friend-listings" class="trades-list"></div>

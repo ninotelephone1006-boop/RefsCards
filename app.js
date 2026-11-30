@@ -822,8 +822,78 @@
        sauvegarde : les règles Firestore refusent une écriture dont la
        génération est ancienne (joueur connecté pendant la réinitialisation),
        ce qui évite qu'il réécrive ses anciennes cartes. */
-    resetGen: 0
+    resetGen: 0,
+    /* Sceau d'inscription : horodatage SERVEUR posé une seule fois, à la
+       création de la sauvegarde (champ cloud `createdAt`, que les règles
+       empêchent ensuite de modifier). Il date le compte pour le verrou
+       anti-comptes multiples (TRANSFER_LOCK_MS). 0 = inconnu (ancienne
+       sauvegarde sans sceau) : on ne bloque alors rien localement, c'est le
+       serveur qui tranche. */
+    joinedAt: 0,
+    /* La sauvegarde cloud existait déjà au chargement (joueur connu). Sert au
+       verrou anti-comptes multiples : sans sceau, un joueur connu n'est
+       jamais bloqué. */
+    hasSave: false
   };
+
+  /* ============================================ VERROU ANTI-COMPTES MULTIPLES
+     Les pièces du jeu sont créées côté client (récompenses de cartes, quêtes,
+     cadeau du jour, primes de bienvenue / de saison). Sans garde-fou, créer un
+     compte secondaire, empocher sa prime puis tout reverser au compte
+     principal (don, défi pile ou face, marché à 1 pièce) revient à fabriquer
+     des pièces à volonté. Un compte de moins de TRANSFER_LOCK_MS ne peut donc
+     ni envoyer ni encaisser de pièces ; il peut toujours jouer, collectionner
+     et dépenser au Shop, et ses pièces deviennent transférables ensuite.
+     Le calcul se fait sur l'horloge serveur (serverNowMs), et les règles
+     Firestore appliquent la même règle avec le sceau immuable : ce blocage
+     côté app n'est qu'un confort (message clair, boutons désactivés), la
+     décision finale appartient au serveur. */
+  const TRANSFER_LOCK_MS = 48 * 60 * 60 * 1000;
+  let joinStampPending = null; // FieldValue.serverTimestamp() en attente d'écriture
+  let stampRejected = false;   // le sceau d'inscription a été refusé : on ne réessaie plus
+  /* La sauvegarde cloud n'existait pas encore au chargement : c'est donc une
+     inscription. Seule une inscription reçoit le sceau `createdAt` ; les
+     comptes créés avant cette version n'en ont pas et ne sont jamais
+     verrouillés (leurs pièces restent transférables : on ne pénalise pas les
+     joueurs existants). */
+  let newSaveDoc = false;
+
+  /* Date d'inscription : le sceau cloud s'il existe. Une sauvegarde créée
+     AVANT ce correctif n'a pas de sceau : elle n'est jamais verrouillée (on ne
+     pénalise pas les joueurs existants). Seule une inscription en cours (pas
+     encore de sauvegarde) utilise la date de création du compte Firebase, le
+     temps que la première sauvegarde pose le sceau. */
+  function accountJoinedAt() {
+    if (state.joinedAt > 0) return state.joinedAt;
+    if (state.hasSave) return 0;
+    let created = 0;
+    try {
+      const meta = currentUser && (currentUser.metadata || currentUser.reloadUserInfo);
+      created = meta && Number(meta.creationTime) || 0;
+    } catch (error) { created = 0; }
+    return Number.isFinite(created) && created > 0 ? created : 0;
+  }
+
+  function transferLockRemainingMs(now = serverNowMs()) {
+    const joined = accountJoinedAt();
+    if (!joined) return 0; // compte ancien / inconnu : le serveur tranchera
+    return Math.max(0, joined + TRANSFER_LOCK_MS - now);
+  }
+
+  function transfersLocked(now = serverNowMs()) {
+    return transferLockRemainingMs(now) > 0;
+  }
+
+  /* « Il reste 31 h » : arrondi vers le haut, jamais « 0 h » tant que le
+     verrou est actif. */
+  function transferLockText(now = serverNowMs()) {
+    const hours = Math.max(1, Math.ceil(transferLockRemainingMs(now) / 3600000));
+    return hours > 24 ? 'moins de 2 jours' : `${hours} h`;
+  }
+
+  function transferLockMessage(now = serverNowMs()) {
+    return `Compte récent : les transferts de pièces (dons, défis, récupération) se débloquent ${transferLockText(now)} après la création du compte. Tes pièces restent sur ton compte — tu peux déjà jouer, collectionner et acheter au Shop.`;
+  }
 
   /* Progression des quêtes / succès / niveau / notifications.
      - completed : ids des quêtes RÉCLAMÉES (ordre de réclamation libre :
@@ -5185,6 +5255,7 @@
        dernière annoncée sur cet appareil → annonce « Nouvelle saison » à
        l'entrée du jeu (maybeShowSeasonReset). */
     state.resetGen = Math.max(0, Math.floor(Number(d && d.resetGen) || 0));
+    state.joinedAt = timestampMillis(d && d.createdAt);
     seasonPending = detectSeasonReset(d);
     /* Compteurs quêtes/succès (absents des anciennes sauvegardes → 0). */
     state.fusions = Math.max(0, Number(d && d.fusions) || 0);
@@ -5297,6 +5368,19 @@
     initQuestProgress({ newDay });
   }
 
+  /* Millisecondes d'un horodatage Firestore (Timestamp, {seconds}, Date) :
+     0 si absent ou illisible. */
+  function timestampMillis(value) {
+    if (!value) return 0;
+    try {
+      if (typeof value.toMillis === 'function') return Math.max(0, Number(value.toMillis()) || 0);
+      if (typeof value.seconds === 'number') return Math.max(0, value.seconds * 1000);
+      if (value instanceof Date) return Math.max(0, value.getTime());
+      const n = Number(value);
+      return Number.isFinite(n) && n > 0 ? n : 0;
+    } catch (error) { return 0; }
+  }
+
   function saveNow(force = false) {
     if (marketBusy && !force) {
       const uid = currentUser && currentUser.uid;
@@ -5335,9 +5419,27 @@
         resetGen: Math.max(0, Math.floor(Number(state.resetGen) || 0)),
         updatedAt: serverTimestamp()
       });
+    /* Sceau d'inscription : posé une seule fois, par la première sauvegarde
+       d'un NOUVEAU compte (les règles ne l'acceptent qu'à la création du
+       document et le figent ensuite). Une sauvegarde antérieure à ce verrou
+       n'en reçoit jamais : ses pièces restent transférables, on ne pénalise
+       pas les joueurs existants. */
+    const stampWritten = newSaveDoc && !state.joinedAt && !stampRejected;
+    if (stampWritten) {
+      if (!joinStampPending) joinStampPending = serverTimestamp();
+      data.createdAt = joinStampPending;
+    }
     saveQueue = saveQueue.then(async () => {
       try {
         await db.collection('playerSaves').doc(userId).set(data, { merge: true });
+        /* Le sceau vient d'être écrit : le compte est tout neuf, le verrou
+           anti-comptes multiples démarre maintenant (le serveur appliquera
+           la même date, la sienne). */
+        if (stampWritten && currentUser && currentUser.uid === userId) {
+          if (!state.joinedAt) state.joinedAt = serverNowMs();
+          joinStampPending = null;
+        }
+        newSaveDoc = false;
         legacySaveKeys = false;
         if (data.packStock && Object.prototype.hasOwnProperty.call(data.packStock, 'doubleRare')) cloudHasDouble = true;
         if (data.packStock && Object.prototype.hasOwnProperty.call(data.packStock, 'ultra')) {
@@ -5350,6 +5452,16 @@
            sauvegarde cloud (état « nouvelle partie ») au lieu de réessayer
            avec les anciennes données. */
         if (isPermissionDenied(error) && await reloadOwnSaveIfReset(userId)) return false;
+        /* Le sceau d'inscription a été refusé : le document cloud existait
+           déjà (ou le serveur a refusé la date). On ne le renvoie plus jamais
+           (les règles figent le sceau d'une sauvegarde existante, une valeur
+           différente bloquerait chaque écriture) et on continue avec un
+           compte non verrouillé : le serveur reste seul juge des transferts. */
+        if (stampWritten) {
+          stampRejected = true;
+          newSaveDoc = false;
+          joinStampPending = null;
+        }
         if (!noteCloudError('Sauvegarde cloud impossible', error)) {
           showToast('Sauvegarde impossible pour le moment. Vérifie ta connexion.');
         }
@@ -5408,6 +5520,8 @@
   async function showGame(user, saveData) {
     currentUser = user;
     currentEmail = user.email || '';
+    newSaveDoc = !saveData;
+    state.hasSave = Boolean(saveData);
     applySave(saveData);
     /* Sauvegarde d'une ancienne version : on retire freeDate/freeUsed du
        document cloud dès l'ouverture (fire-and-forget ; les écritures suivantes
@@ -5516,6 +5630,11 @@
     selectedFriendUid = null;
     rulesHelpShown = false;
     legacySaveKeys = false;
+    newSaveDoc = false;
+    state.hasSave = false;
+    state.joinedAt = 0;
+    joinStampPending = null;
+    stampRejected = false;
     cloudHasDouble = false;
     cloudHasUltra = false;
     /* Quêtes / succès / notifications : on repart de zéro à la déconnexion
@@ -6177,6 +6296,9 @@
   const friendCards = $('friend-cards');
   const friendCardsEmpty = $('friend-cards-empty');
   const friendClose = $('friend-close');
+  const giftForm = $('gift-form');
+  const giftLockHint = $('gift-lock-hint');
+  const transferLockEl = $('transfer-lock');
   const confirmSheet = $('confirm-sheet');
   const confirmTitle = $('confirm-title');
   const confirmMessage = $('confirm-message');
@@ -6561,6 +6683,13 @@
     if (profileEmail) profileEmail.textContent = currentEmail || '';
     if (friendCodeEl) friendCodeEl.textContent = profile.friendCode || 'REFS-······';
     if (pseudoInput && document.activeElement !== pseudoInput) pseudoInput.value = profile.pseudo || '';
+    /* Verrou anti-comptes multiples : visible depuis Compte tant qu'il est
+       actif, pour que personne ne croie à un bug si un don échoue. */
+    if (transferLockEl) {
+      const locked = transferLockRemainingMs() > 0;
+      transferLockEl.hidden = !locked;
+      transferLockEl.textContent = locked ? transferLockMessage() : '';
+    }
     if (statsGrid) {
       const defs = [
         ['🪙 Pièces', fmt(stats.coins)],
@@ -8761,6 +8890,17 @@
       }));
     }
     renderFriendFriends(uid);
+    /* Compte trop récent : le don est impossible (verrou anti-comptes
+       multiples, cf. transfersLocked). On le dit ici plutôt que de laisser
+       le joueur remplir un montant et se voir refuser. */
+    const lock = transferLockRemainingMs() > 0;
+    if (giftForm) {
+      giftForm.querySelectorAll('input, button').forEach((node) => { node.disabled = lock; });
+    }
+    if (giftLockHint) {
+      giftLockHint.hidden = !lock;
+      giftLockHint.textContent = lock ? transferLockMessage() : '';
+    }
     if (friendCards) {
       const owned = new Map();
       for (const id of data.collection) owned.set(id, (owned.get(id) || 0) + 1);
@@ -8905,6 +9045,9 @@
   const globalMarketSort = $('global-market-sort');
   const globalMarketRefresh = $('global-market-refresh');
   const giftAmount = $('gift-amount');
+  /* Prix minimum d'une annonce : 1 pièce (voir firestore.rules). Une vente à
+     0 pièce servait de don déguisé entre deux comptes du même joueur. */
+  const MIN_MARKET_PRICE = 1;
   const MAX_COINS = 1000000000;
   const MAX_MARKET_QTY = 100;
 
@@ -9228,7 +9371,7 @@
       marketSent.replaceChildren(...(pending.length ? pending.map((gift) => {
         const row = el('div', 'trade-row');
         const who = (friendProfiles.get(gift.toUid) || {}).pseudo || 'ton ami';
-        row.append(el('span', 'trade-text', `À ${who} : ${fmt(gift.amount)} 🪙 · en attente`));
+        row.append(el('span', 'trade-text', `À ${who} : ${fmt(gift.amount)} 🪙 · ${transfersLocked() ? 'récupération bloquée (compte récent)' : 'en attente'}`));
         const cancel = el('button', 'mini-btn', 'Annuler');
         cancel.type = 'button';
         cancel.setAttribute('aria-label', `Annuler le cadeau de ${fmt(gift.amount)} pièces à ${who}`);
@@ -9557,6 +9700,9 @@
     if (!cloudReady()) { flipInfo('Connecte-toi pour jouer.'); return null; }
     if (marketBusy) { flipInfo('Une autre opération est en cours, réessaie dans un instant.'); return null; }
     if (typeof cloudDb.runTransaction !== 'function') { flipInfo('Transactions indisponibles. Réessaie plus tard.'); return null; }
+    /* Verrou anti-comptes multiples : envoyer un défi, le relever et encaisser
+       la cagnotte sont des transferts de pièces (voir firestore.rules). */
+    if (transfersLocked()) { flipInfo(transferLockMessage()); return null; }
     const uid = currentUser.uid;
     const db = cloudDb;
     marketBusy = true;
@@ -9894,6 +10040,7 @@
   on($('flip-create-form'), 'submit', (e) => {
     e.preventDefault();
     if (!cloudReady()) { flipInfo('Connecte-toi pour jouer.'); return; }
+    if (transfersLocked()) { flipInfo(transferLockMessage()); return; }
     const toUid = flipFriend && flipFriend.value;
     if (!toUid || !friends.includes(toUid)) { flipInfo('Choisis un ami à défier.'); return; }
     let amount = 0;
@@ -10697,6 +10844,13 @@
     if (!cloudReady()) { marketInfo('Connexion requise pour envoyer des pièces.'); return; }
     if (marketBusy) { marketInfo('Une autre opération est en cours, réessaie dans un instant.'); return; }
     if (typeof cloudDb.runTransaction !== 'function') { marketInfo('Transactions indisponibles. Réessaie plus tard.'); return; }
+    /* Verrou anti-comptes multiples : inutile de lancer une transaction que
+       les règles Firestore refuseraient de toute façon (un message explicite
+       vaut mieux qu'un « accès refusé »). */
+    if ((action === 'gift' || action === 'claimGift') && transfersLocked()) {
+      marketInfo(transferLockMessage());
+      return;
+    }
     const uid = currentUser.uid;
     const db = cloudDb;
     marketBusy = true;
@@ -10743,6 +10897,7 @@
           cards.splice(index, 1);
           tx.set(ref, { sellerUid: uid, cardId: singleValue.cardId, price: singleValue.price, status: 'open', buyerUid: '', createdAt: serverTimestamp() });
         } else if (singleAction === 'gift') {
+          if (transfersLocked()) throw new Error(transferLockMessage());
           if (!savedFriends.includes(singleValue.toUid) || uid === singleValue.toUid) throw new Error('Ce joueur ne fait plus partie de tes amis.');
           if (coins < singleValue.amount) throw new Error('Tu n’as pas assez de pièces.');
           nextCoins -= singleValue.amount;
@@ -10779,6 +10934,7 @@
           if (!item || item.sellerUid !== uid || item.status !== 'sold') throw new Error('Cette vente a déjà été récupérée.');
           nextCoins += item.price; patch = { status: 'completed' };
         } else if (singleAction === 'claimGift') {
+          if (transfersLocked()) throw new Error(transferLockMessage());
           if (!item || item.toUid !== uid || item.status !== 'pending') throw new Error('Ce cadeau a déjà été récupéré.');
           nextCoins += item.amount; patch = { status: 'claimed' };
         } else if (singleAction === 'cancelGift') {
@@ -10957,12 +11113,16 @@
   on($('market-list-form'), 'submit', (e) => {
     e.preventDefault();
     try {
+      /* Un compte de moins de 48 h ne peut pas vendre : la vente est un
+         transfert de pièces entre deux comptes (verrou anti-comptes
+         multiples, cf. firestore.rules). */
+      if (transfersLocked()) throw new Error(transferLockMessage());
       const cardId = marketCard.value;
       if (!cardId || !CardMutations.resolve(cardId)) throw new Error('Choisis une carte à vendre.');
       const ownedCount = countMap().get(cardId) || 0;
       if (ownedCount < 1) throw new Error('Tu ne possèdes plus cette carte.');
       const quantity = marketQty ? marketQuantity(marketQty, ownedCount) : 1;
-      const price = marketNumber(marketPrice, 0);
+      const price = marketNumber(marketPrice, MIN_MARKET_PRICE);
       const remaining = ownedCount - quantity;
       const msg = quantity === 1
         ? `Réserver 1 exemplaire de « ${cardName(cardId)} » pour ${fmt(price)} 🪙 ? (Il t’en restera ${remaining}.)`
@@ -10978,6 +11138,7 @@
   on($('gift-form'), 'submit', (e) => {
     e.preventDefault();
     try {
+      if (transfersLocked()) throw new Error(transferLockMessage());
       const amount = marketNumber(giftAmount, 1);
       const toUid = selectedFriendUid;
       if (!friends.includes(toUid)) throw new Error('Choisis un ami.');
@@ -11021,11 +11182,12 @@
   on($('pack-market-form'), 'submit', (e) => {
     e.preventDefault();
     try {
+      if (transfersLocked()) throw new Error(transferLockMessage());
       const type = packMarketType && isPackType(packMarketType.value) ? packMarketType.value : 'classic';
       const ownedCount = Math.max(0, Number(state.packStock[type]) || 0);
       if (ownedCount < 1) throw new Error(`Tu ne possèdes aucun ${packName(type)}.`);
       const quantity = packMarketQty ? marketPackQuantity(packMarketQty, ownedCount) : 1;
-      const price = marketNumber(packMarketPrice, 0);
+      const price = marketNumber(packMarketPrice, MIN_MARKET_PRICE);
       const remaining = ownedCount - quantity;
       const msg = quantity === 1
         ? `Réserver 1 « ${packName(type)} » pour ${fmt(price)} 🪙 ? (Il t’en restera ${remaining}.)`
