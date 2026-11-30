@@ -719,7 +719,52 @@ const cardsDatabase = [
     emoji: '😬',
     image: 'assets/Cartes/rexy-soyer.jpg',
     color: '#ff8ccb'
-  }
+  },
+  {
+    id: 'yanou-zoom-commun',
+    name: 'Yanou zoom',
+    description: '',
+    rarity: 'common',
+    emoji: '🔍',
+    image: 'assets/Cartes/yanou-zoom-commun.jpeg',
+    color: '#a8d08d'
+  },
+  {
+    id: 'noyel-noyel',
+    name: 'Noyel Noyel',
+    description: '',
+    rarity: 'rare',
+    emoji: '🎅',
+    image: 'assets/Cartes/noyel-noyel.jpeg',
+    color: '#8fc8ef'
+  },
+  {
+    id: 'rapace-selfie',
+    name: 'Rapace selfie',
+    description: '',
+    rarity: 'common',
+    emoji: '🤳',
+    image: 'assets/Cartes/rapace-selfie.JPG',
+    color: '#a8d08d'
+  },
+  {
+    id: 'mathis-dodo',
+    name: 'Mathis dodo',
+    description: '',
+    rarity: 'common',
+    emoji: '😴',
+    image: 'assets/Cartes/mathis-dodo.JPG',
+    color: '#a8d08d'
+  },
+  {
+    id: 'fagar-phone',
+    name: 'Fagar phone',
+    description: '',
+    rarity: 'epic',
+    emoji: '📱',
+    image: 'assets/Cartes/fagar-phone.png',
+    color: '#c6a0eb'
+  },
 ];
 
 /* Une carte vidéo est livrée avec le projet : « Le Sapin George »
