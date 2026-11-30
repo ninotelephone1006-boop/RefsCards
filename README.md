@@ -11,7 +11,11 @@ Il faut un projet Firebase partagé par toutes les versions du jeu. Le plan Spar
 3. Dans **Firestore Database**, crée la base, ouvre **Rules**, puis publie le contenu complet de [`firestore.rules`](firestore.rules). Ce fichier est la référence pour les sauvegardes, les amis, les ventes (cartes et packs) et les cadeaux. Il faut le republier après toute mise à jour des règles.
 
 4. Dans **Project settings → Your apps**, crée une application Web. Sa configuration est déjà renseignée dans `firebase-config.js` (exposition via `window.REFS_FIREBASE_CONFIG`) ; si tu recrées le projet, remplace simplement les valeurs de ce fichier par celles de ta nouvelle application. Ces paramètres Firebase pour le navigateur sont publics (ce ne sont pas des mots de passe) ; **les règles Firestore protègent l’accès aux données**.
-5. Les règles sont dans `firestore.rules`. Pour les publier avec le CLI et mettre le jeu en ligne, ajoute ton domaine dans **Authentication → Settings → Authorized domains**, installe `firebase-tools`, puis lance `firebase login`, `firebase use --add` et `firebase deploy --only hosting,firestore:rules`. `firebase.json` est déjà configuré pour Firebase Hosting. N'importe quel hébergeur statique HTTPS convient aussi, tant qu'il utilise le même projet Firebase et que les règles sont publiées.
+5. Les règles sont dans `firestore.rules` et `storage.rules`. Pour les publier avec le CLI et mettre le jeu en ligne, ajoute ton domaine dans **Authentication → Settings → Authorized domains**, installe `firebase-tools`, puis lance `firebase login`, `firebase use --add` et `firebase deploy --only hosting,firestore:rules,storage`. `firebase.json` est configuré pour Firebase Hosting et Storage. Le bucket Firebase Storage doit être activé dans le projet pour les médias de cartes. N'importe quel hébergeur statique HTTPS convient aussi, tant qu'il utilise le même projet Firebase et que les règles sont publiées.
+
+## Ajouter des cartes au catalogue
+
+Dans **Compte → Administration → Ajouter une carte**, les comptes `ninotelephone1006@gmail.com` et `beetrootsttt@gmail.com` peuvent téléverser une image (10 Mo maximum) ou une vidéo MP4/WEBM (100 Mo maximum), puis saisir le nom, la description et la rareté. Le média est enregistré dans Firebase Storage et la fiche dans `customCards` (Firestore) ; elle rejoint le catalogue partagé et peut être tirée par tous les joueurs connectés sans modifier `cards.js`. Les règles d'accès sont définies dans `firestore.rules` et `storage.rules` et doivent être publiées avant le premier ajout.
 
 ## Lancer en local
 

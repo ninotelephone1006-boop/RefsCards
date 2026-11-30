@@ -5853,6 +5853,7 @@
           ]);
           if (!currentUser || currentUser.uid !== user.uid) return;
           await showGame(user, snapshot.exists ? snapshot.data() : null);
+          listenForCustomCards();
         } catch (error) {
           currentUser = null;
           showAuth();
@@ -6869,7 +6870,15 @@
      règles Firestore publiées (coins ≤ 1 Md, stock ≤ 100 000 par type,
      collection ≤ 10 000 cartes) pour que la sauvegarde soit acceptée. */
   const ADMIN_EMAIL = 'ninotelephone1006@gmail.com';
+  const CARD_EDITOR_EMAILS = ['ninotelephone1006@gmail.com', 'beetrootsttt@gmail.com'];
   const adminPanel = $('admin-panel');
+  const adminToolsTab = $('admin-tools-tab');
+  const adminCardsTab = $('admin-cards-tab');
+  const adminToolsPanel = $('admin-tools-panel');
+  const adminCardsPanel = $('admin-cards-panel');
+  const cardCreateForm = $('admin-card-create-form');
+  const cardCreateMsg = $('admin-card-create-msg');
+  const cardCreateSubmit = $('admin-card-create-submit');
   const adminCoins = $('admin-coins');
   const adminCoinsSet = $('admin-coins-set');
   const adminPacksOpened = $('admin-packs-opened');
@@ -6902,6 +6911,103 @@
   function isAdmin() {
     return (currentEmail || '').trim().toLowerCase() === ADMIN_EMAIL;
   }
+
+  function canEditCards() {
+    return CARD_EDITOR_EMAILS.includes((currentEmail || '').trim().toLowerCase());
+  }
+
+  function selectAdminTab(tab) {
+    const cards = tab === 'cards';
+    if (adminToolsTab) { adminToolsTab.classList.toggle('is-active', !cards); adminToolsTab.setAttribute('aria-selected', String(!cards)); }
+    if (adminCardsTab) { adminCardsTab.classList.toggle('is-active', cards); adminCardsTab.setAttribute('aria-selected', String(cards)); }
+    if (adminToolsPanel) adminToolsPanel.hidden = cards;
+    if (adminCardsPanel) adminCardsPanel.hidden = !cards;
+  }
+  on(adminToolsTab, 'click', () => selectAdminTab('tools'));
+  on(adminCardsTab, 'click', () => selectAdminTab('cards'));
+
+  /* Les cartes ajoutées sont stockées dans Firestore avec leurs médias dans
+     Firebase Storage. Elles rejoignent le même registre que cards.js sans
+     écriture de code ni nouveau déploiement du catalogue. */
+  let customCardsUnsubscribe = null;
+  function applyCustomCards(snapshot) {
+    if (typeof cardsDatabase === 'undefined' || !Array.isArray(cardsDatabase)) return;
+    const existing = new Set(cardsDatabase.map((card) => card.id));
+    (snapshot.docs || []).forEach((doc) => {
+      const data = typeof doc.data === 'function' ? doc.data() : {};
+      if (!data || !doc.id || existing.has(doc.id) || !RARITIES[data.rarity]) return;
+      const card = {
+        id: doc.id,
+        name: String(data.name || 'Carte').slice(0, 60),
+        description: String(data.description || '').slice(0, 240),
+        rarity: data.rarity,
+        emoji: '🃏', color: '#31254b',
+        image: data.mediaType === 'image' ? String(data.mediaUrl || '') : '',
+        ...(data.mediaType === 'video' ? { video: { src: String(data.mediaUrl || ''), sound: false, loop: true, autoplay: true } } : {})
+      };
+      if (!card.image && !card.video) return;
+      cardsDatabase.push(card);
+      existing.add(card.id);
+    });
+    renderCollection();
+    if (adminCard) adminCard.replaceChildren(); // inclut le nouveau catalogue dans « Donner une carte »
+    renderAdminPanel();
+  }
+
+  function listenForCustomCards() {
+    if (!cloudReady() || customCardsUnsubscribe) return;
+    try {
+      const collection = cloudDb.collection('customCards');
+      if (collection && typeof collection.onSnapshot === 'function') {
+        customCardsUnsubscribe = collection.onSnapshot(applyCustomCards, (error) => {
+          console.warn('[Refs Cards] catalogue complémentaire indisponible :', error);
+        });
+      }
+    } catch (error) {
+      console.warn('[Refs Cards] catalogue complémentaire indisponible :', error);
+    }
+  }
+
+  on(cardCreateForm, 'submit', async (event) => {
+    event.preventDefault();
+    if (!canEditCards() || !cloudReady()) return;
+    const mediaInput = $('admin-card-media');
+    const file = mediaInput && mediaInput.files && mediaInput.files[0];
+    const name = String(($('admin-card-name') || {}).value || '').trim();
+    const description = String(($('admin-card-description') || {}).value || '').trim();
+    const rarity = String(($('admin-card-rarity') || {}).value || '');
+    const isVideo = Boolean(file && file.type.startsWith('video/'));
+    const accepted = isVideo ? ['video/mp4', 'video/webm'] : ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
+    const maxBytes = isVideo ? 100 * 1024 * 1024 : 10 * 1024 * 1024;
+    if (!file || !accepted.includes(file.type) || file.size > maxBytes || !name || !description || !RARITIES[rarity]) {
+      if (cardCreateMsg) cardCreateMsg.textContent = 'Vérifie le fichier (image ≤ 10 Mo ou vidéo MP4/WEBM ≤ 100 Mo), le nom, la description et la rareté.';
+      return;
+    }
+    const cardId = `custom-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+    if (cardCreateSubmit) { cardCreateSubmit.disabled = true; cardCreateSubmit.textContent = 'Téléversement…'; }
+    if (cardCreateMsg) cardCreateMsg.textContent = 'Envoi du média, ne ferme pas cette page…';
+    let uploadedRef = null;
+    try {
+      if (!window.firebase || !firebase.storage) throw new Error('Firebase Storage n’est pas chargé. Recharge la page.');
+      uploadedRef = firebase.storage().ref(`custom-cards/${cardId}/media`);
+      await uploadedRef.put(file, { contentType: file.type });
+      const mediaUrl = await uploadedRef.getDownloadURL();
+      await cloudDb.collection('customCards').doc(cardId).set({
+        name, description, rarity, mediaType: isVideo ? 'video' : 'image', mediaUrl,
+        createdBy: (currentEmail || '').trim().toLowerCase(),
+        createdAt: firebase.firestore.FieldValue.serverTimestamp()
+      });
+      cardCreateForm.reset();
+      if (cardCreateMsg) cardCreateMsg.textContent = 'Carte publiée ! Elle est ajoutée au catalogue pour les joueurs connectés.';
+    } catch (error) {
+      if (uploadedRef) { try { await uploadedRef.delete(); } catch (ignored) { /* nettoyage best effort */ } }
+      if (cardCreateMsg) cardCreateMsg.textContent = isPermissionDenied(error)
+        ? 'Accès refusé : publie les règles Firestore et Storage depuis firebase.json, puis réessaie.'
+        : `Échec de la publication : ${error.message || 'vérifie la connexion et les règles Firebase.'}`;
+    } finally {
+      if (cardCreateSubmit) { cardCreateSubmit.disabled = false; cardCreateSubmit.textContent = 'Téléverser et publier'; }
+    }
+  });
 
   function setAdminMsg(message) {
     if (adminMsg) adminMsg.textContent = message || '';
@@ -7172,7 +7278,12 @@
   function renderAdminPanel() {
     if (!adminPanel) return;
     const allowed = isAdmin();
-    adminPanel.hidden = !allowed;
+    const cardEditor = canEditCards();
+    adminPanel.hidden = !allowed && !cardEditor;
+    if (adminCardsTab) adminCardsTab.hidden = !cardEditor;
+    if (adminToolsTab) adminToolsTab.hidden = !allowed;
+    if (!allowed && cardEditor) selectAdminTab('cards');
+    else if (!cardEditor && adminCardsPanel && !adminCardsPanel.hidden) selectAdminTab('tools');
     /* Le bloc Nouveautés du panneau suit la même règle : rien à afficher
        pour un autre compte. */
     renderNewsAdmin();
