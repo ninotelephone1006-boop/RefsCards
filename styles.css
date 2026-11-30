@@ -4403,6 +4403,7 @@ body:has(.inspect.is-open) .update-banner{display:none}
   inset: 0;
   z-index: 46;
   display: grid;
+  grid-template-rows: minmax(0, 1fr);
   place-items: center;
   overflow: hidden;
   --mega-a: #c4a1ff;

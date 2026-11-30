@@ -6524,6 +6524,7 @@
     megaOpening.classList.add('is-results');
     buildMegaResults();
     megaResults.hidden = false;
+    megaResults.scrollTop = 0;
     megaResults.classList.remove('is-in');
     void megaResults.offsetWidth;
     megaResults.classList.add('is-in');
