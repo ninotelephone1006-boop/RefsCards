@@ -6247,6 +6247,8 @@
         saute à tout moment : le butin est déjà acquis, rien n'est perdu.
      4. Butin total : stats + meilleures cartes (tap = inspection grand). */
   const megaScene = $('mega-scene');
+  const megaHighlight = $('mega-highlight');
+  const megaHighlightCard = $('mega-highlight-card');
   const megaResults = $('mega-results');
   const megaPackWrap = $('mega-pack-wrap');
   const megaPackImg = $('mega-pack-img');
@@ -6260,6 +6262,7 @@
   let megaLoot = [];          // { card, isNew, reward, packType } par carte
   let megaPackCount = 0;
   let megaRewardTotal = 0;
+  let megaHighlightShown = false;
 
   function megaLater(fn, ms) {
     const token = megaToken;
@@ -6430,7 +6433,10 @@
     clearMegaTimers();
     megaOpening.hidden = false;
     megaOpening.setAttribute('aria-hidden', 'false');
-    megaOpening.classList.remove('is-results');
+    megaOpening.classList.remove('is-results', 'is-highlight');
+    megaHighlightShown = false;
+    if (megaHighlight) megaHighlight.hidden = true;
+    if (megaHighlightCard) megaHighlightCard.replaceChildren();
     megaResults.hidden = true;
     megaResults.classList.remove('is-in');
     megaScene.hidden = false;
@@ -6507,11 +6513,31 @@
       megaFlash.classList.add('run');
     }
     SFX.chaChing();
-    megaLater(showMegaResults, reduceMotion.matches ? 60 : 620);
+    megaLater(showMegaHighlight, reduceMotion.matches ? 60 : 620);
+  }
+
+  /* Une carte de rang supérieur à Divine est révélée seule avant la galerie,
+     afin de mettre en valeur les gros tirages de l'ouverture éclair. */
+  function showMegaHighlight() {
+    const best = megaLoot.reduce((a, b) => (rarityRank(b.card) > rarityRank(a.card) ? b : a), megaLoot[0]);
+    const divineRank = RARITIES.divine ? RARITIES.divine.rank : 8;
+    if (!best || rarityRank(best.card) <= divineRank || reduceMotion.matches || !megaHighlight || !megaHighlightCard) {
+      showMegaResults();
+      return;
+    }
+    if (megaScene) megaScene.hidden = true;
+    megaHighlightCard.replaceChildren(cardFrame(best.card, { disableVideo: true, eager: true }));
+    megaHighlight.hidden = false;
+    megaHighlightShown = true;
+    megaOpening.classList.add('is-highlight');
+    SFX.rarity(best.card.rarity);
+    /* Passage automatique après quelques secondes, avec une action visible
+       pour continuer immédiatement vers le récapitulatif complet. */
+    megaLater(showMegaResults, 3200);
   }
 
   /* 4. Butin total : stats + top cartes. Appelée par la fin de l'animation,
-     « Passer », ou directement en mode « reduced motion ». */
+     « Passer », la carte exceptionnelle ou directement en reduced motion. */
   function showMegaResults() {
     megaToken += 1;
     clearMegaTimers();
@@ -6521,6 +6547,8 @@
       return;
     }
     if (megaScene) megaScene.hidden = true;
+    if (megaHighlight) megaHighlight.hidden = true;
+    megaOpening.classList.remove('is-highlight');
     megaOpening.classList.add('is-results');
     buildMegaResults();
     megaResults.hidden = false;
@@ -6529,7 +6557,7 @@
     void megaResults.offsetWidth;
     megaResults.classList.add('is-in');
     const best = megaLoot.reduce((a, b) => (rarityRank(b.card) > rarityRank(a.card) ? b : a), megaLoot[0]);
-    if (best) SFX.rarity(best.card.rarity);
+    if (best && !megaHighlightShown) SFX.rarity(best.card.rarity);
     const newCards = megaLoot.filter((entry) => entry.isNew).map((entry) => entry.card);
     if (newCards.length) {
       try { bumpCollectionTab(newCards); } catch (error) { /* onglet absent : sans effet */ }
@@ -6588,7 +6616,8 @@
     if (megaOpening) {
       megaOpening.hidden = true;
       megaOpening.setAttribute('aria-hidden', 'true');
-      megaOpening.classList.remove('is-results');
+      megaOpening.classList.remove('is-results', 'is-highlight');
+      if (megaHighlight) megaHighlight.hidden = true;
       if (megaFlash) megaFlash.classList.remove('run');
       if (megaResults) megaResults.classList.remove('is-in');
     }
@@ -6601,6 +6630,7 @@
 
   on(megaOpenBtn, 'click', requestMegaOpen);
   on($('mega-skip'), 'click', () => { SFX.tick(); showMegaResults(); });
+  on($('mega-highlight-continue'), 'click', () => { SFX.tick(); showMegaResults(); });
   on($('mega-close'), 'click', () => { SFX.tick(); closeMegaOpening(); });
   on($('mega-collection'), 'click', () => { SFX.tick(); closeMegaOpening({ goCollection: true }); });
   /* Échap : passe l'animation, puis ferme le butin. L'inspection de carte

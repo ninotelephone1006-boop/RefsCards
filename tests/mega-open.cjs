@@ -83,13 +83,14 @@ async function boot(save, { reduceMotion = true } = {}) {
   /* Hooks de test injectés dans l'IIFE + pool vidéo vidable (garde-fou). */
   let src = fs.readFileSync('app.js', 'utf8');
   src = src.replace('function packPool(type) {',
-    'function packPool(type) {\n    if (window.__emptyVideoPool && type === \'video\') return [];');
+    'function packPool(type) {\n    if (window.__megaSecretPool && type !== \'video\') return cardsDatabase.filter((card) => card.rarity === \'secret\');\n    if (window.__emptyVideoPool && type === \'video\') return [];');
   src = src.replace(/\}\)\(\);\s*$/, `
     window.__mega = {
       state,
       renderInventory,
       rewardTotal: () => megaRewardTotal,
       loot: () => megaLoot,
+      finishAnimation: megaFinale,
       busy: () => megaBusy
     };
 })();
@@ -123,6 +124,8 @@ function goInventory(doc) {
     assert.match(html, /id="mega-opening"/, 'overlay d\'ouverture éclair présent');
     assert.match(html, /id="mega-skip"/, 'bouton Passer présent');
     assert.match(html, /id="mega-results"/, 'écran de butin total présent');
+    assert.match(html, /id="mega-highlight"/, 'écran de révélation des cartes exceptionnelles présent');
+    assert.match(html, /id="mega-highlight-continue"/, 'bouton de passage au butin total présent');
     const dom = new JSDOM(html);
     const overlay = dom.window.document.getElementById('mega-opening');
     assert.equal(overlay.parentElement.id, 'app', 'overlay hors de la zone de jeu qui rogne le contenu');
@@ -135,6 +138,7 @@ function goInventory(doc) {
     assert.match(css, /\.inventory-mega\{/, 'styles du bouton');
     assert.match(css, /\.mega-opening \{/, 'styles de l\'overlay');
     assert.match(css, /@keyframes mega-pack-burst/, 'animation d\'explosion');
+    assert.match(css, /@keyframes mega-highlight-card-in/, 'animation de révélation de la carte exceptionnelle');
     console.log('PASS statique : bouton 5 000 🪙, overlay, animations');
   }
 
@@ -261,6 +265,32 @@ function goInventory(doc) {
     assert.equal(doc.getElementById('app').dataset.tab, 'collection', 'navigation vers la collection');
     w.close();
     console.log('PASS animation : compteur, Passer, butin intact, VOIR LA COLLECTION');
+  }
+
+  /* 5 bis. Une carte au-dessus de Divine est montrée seule avant le butin. */
+  {
+    const { w, doc } = await boot(baseSave({ packStock: { classic: 1 } }), { reduceMotion: false });
+    w.__megaSecretPool = true; // tirage déterministe : le booster ne contient que des Secrètes
+    goInventory(doc);
+    await wait(20);
+    doc.getElementById('inventory-mega-open').click();
+    await wait(20);
+    doc.getElementById('confirm-ok').click();
+    await wait(40);
+    w.__mega.finishAnimation();
+    await wait(700);
+    const highlight = doc.getElementById('mega-highlight');
+    assert.equal(highlight.hidden, false, 'la carte au-dessus de Divine est présentée seule');
+    assert.equal(doc.getElementById('mega-scene').hidden, true, 'la scène des boosters laisse place à la carte');
+    assert.equal(doc.getElementById('mega-results').hidden, true, 'les autres cartes restent cachées pendant la révélation');
+    assert.ok(doc.querySelector('#mega-highlight-card .cf[data-rarity="secret"]'), 'la carte Secrète est mise en avant');
+    doc.getElementById('mega-highlight-continue').click();
+    await wait(30);
+    assert.equal(highlight.hidden, true, 'la carte seule disparaît après continuation');
+    assert.equal(doc.getElementById('mega-results').hidden, false, 'le butin complet apparaît ensuite');
+    assert.ok(doc.querySelector('#mega-grid .cf[data-rarity="secret"]'), 'la Secrète figure aussi dans le récapitulatif');
+    w.close();
+    console.log('PASS carte supérieure à Divine révélée avant le butin complet');
   }
 
   /* 6. Ouverture classique en cours (phase reveal) : bouton désactivé. */
