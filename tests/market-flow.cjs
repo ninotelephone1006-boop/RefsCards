@@ -187,11 +187,15 @@ function buttonByText(root, text) {
   assert.equal(store.playerSaves.me.coins, 175);
   assert.equal(store.playerSaves.me.collection.filter(id => id === 'pieds-de-rapace').length, 1);
   assert.match(doc.getElementById('market-message').textContent, /plus en vente/);
-  // Le prix zéro est autorisé, comme n'importe quel prix entier valide.
+  // Prix minimum : 1 pièce. Une annonce à 0 pièce était un don déguisé
+  // (compte secondaire → compte principal), fermé par le verrou
+  // anti-comptes multiples (voir tests/transfer-lock.cjs).
   doc.getElementById('market-card').value = 'pieds-de-rapace';
   doc.getElementById('market-price').value = '0';
-  await submit(doc.getElementById('market-list-form')); await confirm();
-  assert.ok(Object.values(store.marketListings).some(l => l.sellerUid === 'me' && l.price === 0 && l.status === 'open'));
+  await submit(doc.getElementById('market-list-form'));
+  assert.equal(doc.getElementById('confirm-sheet').hidden, true, 'aucune confirmation pour un prix de 0');
+  assert.match(doc.getElementById('market-message').textContent, /entre 1 et/);
+  assert.ok(!Object.values(store.marketListings).some(l => l.sellerUid === 'me' && l.price === 0), 'rien mis en vente à 0 pièce');
   // Récupération des recettes et cadeaux, une seule fois.
   store.marketListings.sold = { sellerUid: 'me', cardId: 'pieds-de-rapace', price: 33, buyerUid: 'friend1', status: 'sold' };
   store.coinGifts.incoming = { fromUid: 'friend1', toUid: 'me', amount: 22, status: 'pending' };
@@ -363,15 +367,15 @@ function buttonByText(root, text) {
   assert.equal(store3.playerSaves.me.packStock.classic, 2);
   assert.equal(Object.values(store3.marketListings).filter((l) => l.status === 'open').length, 0);
 
-  // Vendre un pack Rare doré gratuit (prix 0) : autorisé comme tout prix entier.
+  // Un pack se vend aussi à 1 pièce minimum (même règle que les cartes).
   typeSel.value = 'rare';
   typeSel.dispatchEvent(new w3.Event('change', { bubbles: true }));
   assert.equal(packQty.value, '1', 'changer de type réinitialise la quantité');
-  doc3.getElementById('pack-market-price').value = '0';
+  doc3.getElementById('pack-market-price').value = '1';
   await submit3(doc3.getElementById('pack-market-form'));
   await confirm3();
   assert.equal(store3.playerSaves.me.packStock.rare, 0);
-  assert.ok(Object.values(store3.marketListings).some((l) => l.packType === 'rare' && l.price === 0 && l.status === 'open'));
+  assert.ok(Object.values(store3.marketListings).some((l) => l.packType === 'rare' && l.price === 1 && l.status === 'open'));
 
   // Achat côté ami d'un pack mis en vente : le pack va dans l'inventaire, pas les cartes.
   store3.marketListings.frare = { sellerUid: 'friend1', packType: 'rare', price: 90, buyerUid: '', status: 'open' };
