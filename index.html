@@ -1071,45 +1071,6 @@
         </div>
       </div>
 
-      <!-- Ouverture éclair : tout l'inventaire d'un coup (5 000 🪙, bouton
-           « TOUT OUVRIR » de l'inventaire). app.js enchaîne les explosions
-           de boosters (méga-scène), puis affiche le butin total. Le tirage
-           est committed avant l'animation : « Passer » ne perd rien. -->
-      <div class="mega-opening" id="mega-opening" hidden aria-hidden="true" role="dialog" aria-modal="true" aria-label="Ouverture de tous les boosters" data-pack-type="classic">
-        <div class="mega-veil" aria-hidden="true"></div>
-        <div class="mega-beams" aria-hidden="true"></div>
-        <div class="mega-flash" id="mega-flash" aria-hidden="true"></div>
-
-        <!-- Scène : les boosters explosent les uns après les autres -->
-        <div class="mega-scene" id="mega-scene">
-          <p class="mega-kicker">✦ OUVERTURE ÉCLAIR ✦</p>
-          <h2 class="mega-title">Tous tes boosters<em>!</em></h2>
-          <div class="mega-pack-wrap" id="mega-pack-wrap">
-            <i class="mega-ring" aria-hidden="true"></i>
-            <i class="mega-ring mega-ring-2" aria-hidden="true"></i>
-            <img class="mega-pack-img" id="mega-pack-img" src="assets/packet.png" alt="" draggable="false">
-            <span class="mega-pack-badge" id="mega-pack-badge">CLASSIQUE</span>
-          </div>
-          <p class="mega-count" id="mega-count" aria-live="polite">0 / 0</p>
-          <div class="mega-progress" aria-hidden="true"><i id="mega-progress-fill"></i></div>
-          <button class="mega-skip" id="mega-skip" type="button">Passer l'animation →</button>
-        </div>
-
-        <!-- Butin total : stats + meilleures cartes -->
-        <div class="mega-results" id="mega-results" hidden>
-          <p class="mega-kicker">✦ BUTIN TOTAL ✦</p>
-          <h2 class="mega-title" id="mega-results-title" tabindex="-1">Tout est ouvert<em>!</em></h2>
-          <div class="mega-stats" id="mega-stats"></div>
-          <p class="mega-best-label" id="mega-best-label">TES MEILLEURES CARTES</p>
-          <div class="mega-grid" id="mega-grid"></div>
-          <p class="mega-more" id="mega-more"></p>
-          <div class="mega-actions">
-            <button class="mega-btn ghost" id="mega-close" type="button">Continuer</button>
-            <button class="mega-btn primary" id="mega-collection" type="button">VOIR LA COLLECTION →</button>
-          </div>
-        </div>
-      </div>
-
       <!-- ==================== PILE OU FACE : LA PIÈCE ====================
            Animation du lancer de pièce (En ligne → Jeux). Les deux faces
            portent une texture pixel art : P (pile) et F (face), générées en
@@ -1487,6 +1448,46 @@
         </div>
       </div>
     </main>
+
+      <!-- Ouverture éclair : tout l'inventaire d'un coup (5 000 🪙, bouton
+           « TOUT OUVRIR » de l'inventaire). app.js enchaîne les explosions
+           de boosters (méga-scène), puis affiche le butin total. Le tirage
+           est committed avant l'animation : « Passer » ne perd rien. -->
+      <div class="mega-opening" id="mega-opening" hidden aria-hidden="true" role="dialog" aria-modal="true" aria-label="Ouverture de tous les boosters" data-pack-type="classic">
+        <div class="mega-veil" aria-hidden="true"></div>
+        <div class="mega-beams" aria-hidden="true"></div>
+        <div class="mega-flash" id="mega-flash" aria-hidden="true"></div>
+
+        <!-- Scène : les boosters explosent les uns après les autres -->
+        <div class="mega-scene" id="mega-scene">
+          <p class="mega-kicker">✦ OUVERTURE ÉCLAIR ✦</p>
+          <h2 class="mega-title">Tous tes boosters<em>!</em></h2>
+          <div class="mega-pack-wrap" id="mega-pack-wrap">
+            <i class="mega-ring" aria-hidden="true"></i>
+            <i class="mega-ring mega-ring-2" aria-hidden="true"></i>
+            <img class="mega-pack-img" id="mega-pack-img" src="assets/packet.png" alt="" draggable="false">
+            <span class="mega-pack-badge" id="mega-pack-badge">CLASSIQUE</span>
+          </div>
+          <p class="mega-count" id="mega-count" aria-live="polite">0 / 0</p>
+          <div class="mega-progress" aria-hidden="true"><i id="mega-progress-fill"></i></div>
+          <button class="mega-skip" id="mega-skip" type="button">Passer l'animation →</button>
+        </div>
+
+        <!-- Butin total : stats + meilleures cartes -->
+        <div class="mega-results" id="mega-results" hidden>
+          <p class="mega-kicker">✦ BUTIN TOTAL ✦</p>
+          <h2 class="mega-title" id="mega-results-title" tabindex="-1">Tout est ouvert<em>!</em></h2>
+          <div class="mega-stats" id="mega-stats"></div>
+          <p class="mega-best-label" id="mega-best-label">TES MEILLEURES CARTES</p>
+          <div class="mega-grid" id="mega-grid"></div>
+          <p class="mega-more" id="mega-more"></p>
+          <div class="mega-actions">
+            <button class="mega-btn ghost" id="mega-close" type="button">Continuer</button>
+            <button class="mega-btn primary" id="mega-collection" type="button">VOIR LA COLLECTION →</button>
+          </div>
+        </div>
+      </div>
+
 
     <!-- Inspection sur toute la hauteur visible, hors de la zone du jeu qui rogne le contenu. -->
     <div class="inspect" id="inspect" hidden role="dialog" aria-modal="true" aria-label="Carte en grand">

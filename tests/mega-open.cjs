@@ -123,6 +123,11 @@ function goInventory(doc) {
     assert.match(html, /id="mega-opening"/, 'overlay d\'ouverture éclair présent');
     assert.match(html, /id="mega-skip"/, 'bouton Passer présent');
     assert.match(html, /id="mega-results"/, 'écran de butin total présent');
+    const dom = new JSDOM(html);
+    const overlay = dom.window.document.getElementById('mega-opening');
+    assert.equal(overlay.parentElement.id, 'app', 'overlay hors de la zone de jeu qui rogne le contenu');
+    assert.equal(dom.window.document.getElementById('inspect').parentElement, overlay.parentElement, 'inspection au même niveau que l’overlay');
+    dom.window.close();
     const appSrc = fs.readFileSync('app.js', 'utf8');
     assert.match(appSrc, /MEGA_OPEN_PRICE = 5000/, 'prix fixe 5 000');
     assert.match(appSrc, /function runMegaOpen/, 'module d\'ouverture éclair');
