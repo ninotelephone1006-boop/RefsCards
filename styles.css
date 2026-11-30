@@ -3422,6 +3422,23 @@ html,body{background:var(--bg)}
 .admin-news-msg{margin:8px 0 0;font-size:11.5px;color:#86efac;min-height:14px}
 .admin-news-msg:empty{display:none}
 
+/* Réinitialisation globale (administration) : même cadre que les nouveautés,
+   mais en rouge pour signifier l'action irréversible. */
+.admin-reset{margin-top:16px;padding:12px;border:1px solid #fb718540;border-radius:12px;
+  background:#0d0912aa;text-align:left}
+.admin-reset h4{margin:0;font:800 13px 'Space Grotesk',sans-serif;color:#fca5a5}
+.admin-reset-sub{margin:6px 0 10px;font-size:11.5px;line-height:1.5;color:#a79fbd}
+.admin-reset-check{display:flex;align-items:flex-start;gap:8px;margin:0;font-size:11.5px;line-height:1.5;
+  font-weight:600;color:#cdc3e4;cursor:pointer}
+.admin-reset-check input{flex:0 0 auto;margin:2px 0 0;accent-color:#fb7185}
+.admin-reset-actions{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.admin-reset-actions .mini-btn{flex:1 1 auto;width:auto}
+.admin-reset .mini-btn.danger{border-color:#fb718580;color:#fca5a5}
+.admin-reset-count{margin:8px 0 0;font-size:11.5px;color:#a79fbd}
+.admin-reset-count:empty{display:none}
+.admin-reset-msg{margin:8px 0 0;font-size:11.5px;line-height:1.5;color:#86efac;min-height:14px}
+.admin-reset-msg:empty{display:none}
+
 @media(max-width:559px){
   .quest-meta{flex-direction:column;align-items:stretch}
   .quest-claim{width:100%}

@@ -15,15 +15,17 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const DELETE = Object.freeze({ __refsDelete: true });
 
-/* Clés autorisées dans playerSaves/{uid} par les règles AVANT ce correctif
+/* Clés autorisées dans playerSaves/{uid} par les règles actuelles
    (freeDate/freeUsed absents) : c'est ce jeu de clés que le client doit
    finir par respecter en supprimant les champs hérités, sans attendre la
-   republication des règles. */
+   republication des règles. `resetGen` (génération de sauvegarde, voir
+   tests/admin-reset.cjs) est envoyé par chaque sauvegarde et accepté par les
+   règles — qui doivent donc être publiées avant cette version du site. */
 const STRICT_SAVE_KEYS = ['coins', 'firstPack', 'collection', 'friends',
   'packsOpened', 'packStock', 'decoOwned', 'decoEquipped', 'decoReleaseClaimed', 'streakDate', 'streak', 'claimedDays',
   'fusions', 'packsBought', 'freePacks', 'marketSales', 'marketEarned',
   'marketBuys', 'xp', 'quests', 'questBaseline', 'achievements',
-  'notifications', 'leaderboardAnnounced', 'updatedAt'];
+  'notifications', 'leaderboardAnnounced', 'resetGen', 'updatedAt'];
 
 function denied() {
   return Object.assign(new Error('Missing or insufficient permissions.'), { code: 'permission-denied' });
