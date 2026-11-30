@@ -11,6 +11,10 @@
      pari, pas une source de pièces infinie. */
   const PACK_PRICES = { classic: 500, rare: 1000, doubleRare: 1800, legend: 800, video: 600, ultra: 2200 };
   const PACK_PRICE = PACK_PRICES.classic; // compat : ancien prix unique (100) abandonné
+  /* Ouverture éclair (bouton « TOUT OUVRIR » de l'inventaire) : prix fixe
+     pour ouvrir TOUS les boosters en stock d'un coup, quelle que soit la
+     quantité. Le tirage complet est fait avant l'animation (atomique). */
+  const MEGA_OPEN_PRICE = 5000;
 
   /* ============================================ OFFRE DE SORTIE · ULTRA RARE
      Le Pack Ultra Rare sort et reste à −20 % pendant 24 h. La remise est
@@ -749,6 +753,14 @@
   const inventoryEmpty = $('inventory-empty');
   const inventoryGoShop = $('inventory-go-shop');
   const tabBadgeInventory = $('tab-badge-inventory');
+  /* Ouverture éclair : bouton de l'inventaire + état du module (déclaré tôt
+     car renderInventory / updateCoins le lisent avant le code du module). */
+  const megaOpenBtn = $('inventory-mega-open');
+  const megaOpenSub = $('inventory-mega-sub');
+  const megaOpening = $('mega-opening');
+  let megaBusy = false;
+  let megaToken = 0;
+  let megaTimers = [];
   const shopQty = { classic: 1, rare: 1, doubleRare: 1, legend: 1, video: 1, ultra: 1 };
   /* Quêtes, succès, niveau, notifications (blocs tolérants : un HTML en
      cache obsolète peut ne pas les avoir). */
@@ -969,6 +981,8 @@
     /* Les boutons d'achat du Shop dépendent du solde : on les rafraîchit
        (fonction déclarée plus bas, hoistée — sans effet si le Shop manque). */
     if (typeof renderShop === 'function') renderShop();
+    /* Le bouton « TOUT OUVRIR · 5 000 🪙 » dépend aussi du solde. */
+    updateMegaOpenButton();
     if (delta) {
       wallet.classList.remove('bump', 'spend');
       void wallet.offsetWidth;
@@ -1867,6 +1881,7 @@
     setStat('inv-stat-packs', total);
     setStat('inv-stat-cards', cardsToOpen);
     setStat('inv-stat-types', typesInStock);
+    updateMegaOpenButton();
     if (inventoryEmpty) inventoryEmpty.hidden = total > 0;
     const sellLink = $('inventory-sell-link');
     if (sellLink) sellLink.hidden = !(Number(state.packStock.classic) > 0 || Number(state.packStock.rare) > 0);
@@ -5873,6 +5888,9 @@
   function setTab(tab) {
     if (app.dataset.tab === tab) return;
     app.dataset.tab = tab;
+    /* Ouverture éclair : modale liée à l'inventaire. Si un autre onglet
+       s'ouvre, on la ferme (le butin est déjà acquis, rien n'est perdu). */
+    if (tab !== 'inventory' && megaOpening && !megaOpening.hidden) closeMegaOpening();
     /* On quitte l'écran du booster : suspense, cascade, cinématique d'ouverture
        et overlays éphémères s'arrêtent proprement au lieu de continuer
        derrière l'onglet ouvert. */
@@ -6216,6 +6234,385 @@
       openFromInventory(btn.dataset.openPack);
     });
   }
+
+  /* ============================================ OUVERTURE ÉCLAIR (5 000 🪙)
+     Bouton « TOUT OUVRIR » de l'inventaire : ouvre TOUS les boosters en
+     stock d'un coup, pour un prix fixe quelle que soit la quantité.
+     1. Confirmation (askConfirm) : quantité, cartes et prix annoncés.
+     2. Commit atomique : tous les tirages sont faits AVANT de consommer
+        quoi que ce soit ; puis prix, stock, collection, gains des doublons
+        et compteur packsOpened (quêtes) sont écrits d'un bloc + save().
+     3. Animation purement visuelle (overlay mega-opening) : les boosters
+        explosent en rafale, compteur + barre de progression. « Passer »
+        saute à tout moment : le butin est déjà acquis, rien n'est perdu.
+     4. Butin total : stats + meilleures cartes (tap = inspection grand). */
+  const megaScene = $('mega-scene');
+  const megaResults = $('mega-results');
+  const megaPackWrap = $('mega-pack-wrap');
+  const megaPackImg = $('mega-pack-img');
+  const megaPackBadge = $('mega-pack-badge');
+  const megaCount = $('mega-count');
+  const megaProgressFill = $('mega-progress-fill');
+  const megaFlash = $('mega-flash');
+  const megaStats = $('mega-stats');
+  const megaGrid = $('mega-grid');
+  const megaMore = $('mega-more');
+  let megaLoot = [];          // { card, isNew, reward, packType } par carte
+  let megaPackCount = 0;
+  let megaRewardTotal = 0;
+
+  function megaLater(fn, ms) {
+    const token = megaToken;
+    const id = window.setTimeout(() => {
+      megaTimers = megaTimers.filter((timer) => timer !== id);
+      if (token === megaToken) fn();
+    }, ms);
+    megaTimers.push(id);
+    return id;
+  }
+
+  function clearMegaTimers() {
+    megaTimers.forEach((id) => window.clearTimeout(id));
+    megaTimers = [];
+  }
+
+  /* État du bouton : visible dès qu'il y a un booster, désactivé si le
+     solde ne couvre pas le prix ou si une ouverture classique est en cours
+     (mêmes phases que les boutons « Ouvrir » de l'inventaire). */
+  function updateMegaOpenButton() {
+    if (!megaOpenBtn) return;
+    const total = packTotal();
+    megaOpenBtn.hidden = total <= 0;
+    if (total <= 0) return;
+    const cards = PACK_TYPES.reduce((sum, type) => sum + (Number(state.packStock[type]) || 0) * cardCountFor(type), 0);
+    const missing = MEGA_OPEN_PRICE - state.coins;
+    const phaseOk = state.phase === 'pack' || state.phase === 'done';
+    megaOpenBtn.disabled = megaBusy || missing > 0 || !phaseOk;
+    if (megaOpenSub) {
+      megaOpenSub.textContent = missing > 0
+        ? `Encore ${fmt(missing)} 🪙 pour ouvrir tes ${fmt(total)} booster${total > 1 ? 's' : ''} d'un coup.`
+        : `${fmt(total)} booster${total > 1 ? 's' : ''} · ${fmt(cards)} carte${cards > 1 ? 's' : ''}, en une animation éclair.`;
+    }
+  }
+
+  function requestMegaOpen() {
+    if (megaBusy) return;
+    SFX.unlock();
+    const total = packTotal();
+    if (total <= 0) { denyNoPack(); return; }
+    if (state.phase !== 'pack' && state.phase !== 'done') {
+      showToast('Termine d’abord le booster en cours avant de tout ouvrir.');
+      return;
+    }
+    if (state.coins < MEGA_OPEN_PRICE) {
+      SFX.snap();
+      showToast(`Il te manque ${fmt(MEGA_OPEN_PRICE - state.coins)} 🪙 pour tout ouvrir (${fmt(MEGA_OPEN_PRICE)} 🪙).`, 3600);
+      return;
+    }
+    const cards = PACK_TYPES.reduce((sum, type) => sum + (Number(state.packStock[type]) || 0) * cardCountFor(type), 0);
+    const detail = PACK_TYPES
+      .filter((type) => (Number(state.packStock[type]) || 0) > 0)
+      .map((type) => `${state.packStock[type]}× ${packLabelFr(type)}`)
+      .join(' · ');
+    SFX.tick();
+    askConfirm({
+      title: `Tout ouvrir pour ${fmt(MEGA_OPEN_PRICE)} 🪙 ?`,
+      message: `${fmt(total)} booster${total > 1 ? 's' : ''} (${fmt(cards)} cartes) seront ouverts d'un coup : ${detail}. Prix fixe : ${fmt(MEGA_OPEN_PRICE)} 🪙, quelle que soit la quantité. Les cartes partent dans ta collection.`,
+      confirmLabel: '⚡ TOUT OUVRIR',
+      onConfirm: runMegaOpen
+    });
+  }
+
+  function runMegaOpen() {
+    if (megaBusy) return;
+    const entries = PACK_TYPES
+      .map((type) => ({ type, count: Math.max(0, Math.floor(Number(state.packStock[type]) || 0)) }))
+      .filter((entry) => entry.count > 0);
+    const total = entries.reduce((sum, entry) => sum + entry.count, 0);
+    if (!total) { denyNoPack(); return; }
+    if (state.coins < MEGA_OPEN_PRICE) {
+      SFX.snap();
+      showToast(`Il te manque ${fmt(MEGA_OPEN_PRICE - state.coins)} 🪙 pour tout ouvrir.`, 3600);
+      updateMegaOpenButton();
+      return;
+    }
+
+    /* 1. Tirage intégral AVANT toute consommation (drawPack ne modifie pas
+       l'état). Pool vide (ex. Pack Vidéo sans carte configurée) ou tirage
+       vide : on abandonne tout, aucun pack ni pièce n'est consommé. */
+    const draws = [];
+    for (const { type, count } of entries) {
+      const pool = packPool(type);
+      if (!pool.some((card) => RARITIES[card.rarity])) {
+        SFX.snap();
+        showToast(`Impossible de tout ouvrir : aucune carte disponible pour le booster ${packLabelFr(type)}.`, 4200);
+        return;
+      }
+      for (let i = 0; i < count; i++) {
+        const boostMode = type === 'ultra' ? 'ultra' : type === 'rare';
+        const cards = drawPack(boostMode, pool, type);
+        if (!cards.length) {
+          SFX.snap();
+          showToast('Ouverture éclair interrompue : aucun pack ni pièce n’a été consommé.', 4200);
+          return;
+        }
+        draws.push({ type, cards });
+      }
+    }
+
+    /* 2. Commit atomique. Filet de sécurité : si un imprévu casse la
+       collecte, on rend les compteurs, le stock, les pièces et la collection
+       (même philosophie que recoverPackOpening pour un booster seul). */
+    const coinsBefore = state.coins;
+    const stockBefore = { ...state.packStock };
+    const openedBefore = state.packsOpened || 0;
+    const collectionBefore = state.collection.length;
+    const badgeWasHidden = tabBadge.hidden;
+    const freshAdded = [];
+    try {
+      megaLoot = [];
+      megaRewardTotal = 0;
+      draws.forEach(({ type, cards }) => {
+        cards.forEach((card) => {
+          const { isNew, reward } = collectPackCard(card);
+          if (isNew) freshAdded.push(card.id);
+          megaRewardTotal += reward;
+          megaLoot.push({ card, isNew, reward, packType: type });
+        });
+      });
+      megaPackCount = draws.length;
+      state.packsOpened = openedBefore + draws.length;
+      entries.forEach(({ type }) => { state.packStock[type] = 0; });
+      /* Une seule transaction visible dans le HUD : gains des cartes moins
+         le prix fixe (les doublons rapportent moins, comme à l'unité). */
+      addCoins(megaRewardTotal - MEGA_OPEN_PRICE);
+      updateCoins();
+      save();
+    } catch (error) {
+      console.error('[Refs Cards] ouverture éclair interrompue :', error);
+      state.coins = coinsBefore;
+      state.packStock = stockBefore;
+      state.packsOpened = openedBefore;
+      state.collection.length = collectionBefore;
+      freshAdded.forEach((id) => fresh.delete(id));
+      tabBadge.hidden = badgeWasHidden;
+      updateCoins();
+      save();
+      showToast('Ouverture éclair interrompue : tes boosters et tes pièces sont intacts.', 4200);
+      return;
+    }
+
+    /* L'écran du booster repart propre (l'ancien butin ne traîne pas). */
+    if (state.phase === 'done') resetToPack({ quiet: true });
+    renderShop();
+    renderPackInventory();
+    /* Quêtes / succès « boosters ouverts » : chaque pack compte. */
+    trackProgress();
+
+    megaBusy = true;
+    updateMegaOpenButton();
+    startMegaAnimation(entries);
+  }
+
+  /* 3. Animation : le booster de chaque type entre en scène, tremble à
+     chaque unité ouverte (compteur + barre), puis explose ; le type
+     suivant prend la relais. Durée totale bornée (~4 s) même pour un gros
+     inventaire ; « Passer » saute directement au butin. */
+  function startMegaAnimation(entries) {
+    if (!megaOpening || !megaScene || !megaResults) {
+      /* HTML en cache obsolète sans l'overlay : le butin est déjà acquis. */
+      megaBusy = false;
+      updateMegaOpenButton();
+      showToast(`⚡ ${fmt(megaPackCount)} boosters ouverts : ${fmt(megaLoot.length)} cartes dans ta collection !`, 4200);
+      return;
+    }
+    megaToken += 1;
+    clearMegaTimers();
+    megaOpening.hidden = false;
+    megaOpening.setAttribute('aria-hidden', 'false');
+    megaOpening.classList.remove('is-results');
+    megaResults.hidden = true;
+    megaResults.classList.remove('is-in');
+    megaScene.hidden = false;
+    if (megaFlash) megaFlash.classList.remove('run');
+    if (megaCount) megaCount.textContent = `0 / ${fmt(megaPackCount)}`;
+    if (megaProgressFill) megaProgressFill.style.width = '0%';
+    SFX.whoosh();
+    if (reduceMotion.matches) { showMegaResults(); return; }
+
+    const totalPacks = Math.max(1, megaPackCount);
+    const per = Math.round(clamp(3600 / totalPacks, 90, 420));
+    let t = 260;
+    let opened = 0;
+    let lastSound = 0;
+    entries.forEach(({ type, count }) => {
+      megaLater(() => {
+        megaOpening.dataset.packType = type;
+        if (megaPackImg) megaPackImg.src = PACK_IMAGES[type] || PACK_IMAGES.classic;
+        if (megaPackBadge) megaPackBadge.textContent = `${packLabelUpper(type)} · ×${count}`;
+        restartMegaPack('is-in');
+        SFX.whoosh();
+      }, t);
+      t += 300;
+      for (let k = 0; k < count; k++) {
+        const remaining = count - k - 1;
+        megaLater(() => {
+          opened += 1;
+          if (megaCount) megaCount.textContent = `${fmt(opened)} / ${fmt(megaPackCount)}`;
+          if (megaProgressFill) megaProgressFill.style.width = `${Math.round((opened / totalPacks) * 100)}%`;
+          if (megaPackBadge) megaPackBadge.textContent = remaining > 0 ? `${packLabelUpper(type)} · ×${remaining}` : packLabelUpper(type);
+          restartMegaPack('is-pop');
+          megaSparks(type, 5);
+          const now = performance.now();
+          if (now - lastSound > 150) { lastSound = now; SFX.pop(); }
+        }, t);
+        t += per;
+      }
+      megaLater(() => {
+        restartMegaPack('is-burst');
+        megaSparks(type, 14);
+        SFX.rip();
+      }, t);
+      t += 340;
+    });
+    megaLater(megaFinale, t + 60);
+  }
+
+  function restartMegaPack(cls) {
+    if (!megaPackWrap) return;
+    megaPackWrap.classList.remove('is-in', 'is-pop', 'is-burst');
+    void megaPackWrap.offsetWidth;
+    megaPackWrap.classList.add(cls);
+  }
+
+  /* Étincelles DOM (indépendantes du canvas du pack) : elles vivent dans
+     document.body, donc visibles au-dessus de l'overlay quel que soit
+     l'onglet ouvert. */
+  function megaSparks(type, n) {
+    if (reduceMotion.matches || !megaPackWrap) return;
+    const colors = packOpeningFor(type).colors || ['#ffffff'];
+    const r = megaPackWrap.getBoundingClientRect();
+    const cx = r.width ? r.left + r.width / 2 : window.innerWidth / 2;
+    const cy = r.height ? r.top + r.height / 2 : window.innerHeight * 0.44;
+    for (let i = 0; i < n; i++) {
+      domSpark(cx, cy, colors[i % colors.length], 90 + Math.random() * 70, 620);
+    }
+  }
+
+  function megaFinale() {
+    if (!megaOpening || megaOpening.hidden) return;
+    if (megaFlash) {
+      megaFlash.classList.remove('run');
+      void megaFlash.offsetWidth;
+      megaFlash.classList.add('run');
+    }
+    SFX.chaChing();
+    megaLater(showMegaResults, reduceMotion.matches ? 60 : 620);
+  }
+
+  /* 4. Butin total : stats + top cartes. Appelée par la fin de l'animation,
+     « Passer », ou directement en mode « reduced motion ». */
+  function showMegaResults() {
+    megaToken += 1;
+    clearMegaTimers();
+    if (!megaOpening || !megaResults) {
+      megaBusy = false;
+      updateMegaOpenButton();
+      return;
+    }
+    if (megaScene) megaScene.hidden = true;
+    megaOpening.classList.add('is-results');
+    buildMegaResults();
+    megaResults.hidden = false;
+    megaResults.classList.remove('is-in');
+    void megaResults.offsetWidth;
+    megaResults.classList.add('is-in');
+    const best = megaLoot.reduce((a, b) => (rarityRank(b.card) > rarityRank(a.card) ? b : a), megaLoot[0]);
+    if (best) SFX.rarity(best.card.rarity);
+    const newCards = megaLoot.filter((entry) => entry.isNew).map((entry) => entry.card);
+    if (newCards.length) {
+      try { bumpCollectionTab(newCards); } catch (error) { /* onglet absent : sans effet */ }
+    }
+    const title = $('mega-results-title');
+    if (title) title.focus({ preventScroll: true });
+  }
+
+  function buildMegaResults() {
+    const newCount = megaLoot.filter((entry) => entry.isNew).length;
+    const stat = (cls, value, label) => {
+      const cell = el('div', `mega-stat${cls ? ` ${cls}` : ''}`);
+      cell.append(el('b', null, value), el('span', null, label));
+      return cell;
+    };
+    if (megaStats) {
+      megaStats.replaceChildren(
+        stat('', fmt(megaPackCount), megaPackCount > 1 ? 'Boosters ouverts' : 'Booster ouvert'),
+        stat('', fmt(megaLoot.length), megaLoot.length > 1 ? 'Cartes obtenues' : 'Carte obtenue'),
+        stat('mega-stat-new', fmt(newCount), newCount > 1 ? 'Nouvelles cartes' : 'Nouvelle carte'),
+        stat('mega-stat-coins', `+${fmt(megaRewardTotal)}`, 'Pièces gagnées')
+      );
+    }
+    /* Top 9 par rareté : la plus rare en grand (2×2), les 8 suivantes
+       autour. Chaque carte s'ouvre en grand au tap (inspection). */
+    const sorted = [...megaLoot].sort((a, b) => rarityRank(b.card) - rarityRank(a.card));
+    const top = sorted.slice(0, 9);
+    if (megaGrid) {
+      megaGrid.replaceChildren(...top.map((entry, i) => {
+        const info = RARITIES[entry.card.rarity] || RARITIES.common;
+        const btn = el('button', 'mega-card');
+        btn.type = 'button';
+        btn.style.setProperty('--mega-r-color', info.color);
+        btn.style.setProperty('--mega-i', String(i));
+        btn.setAttribute('aria-label', `Voir ${entry.card.name} (${info.label}) en grand`);
+        if (i === 0) btn.append(el('span', 'mega-card-badge', '✦ LA PLUS RARE ✦'));
+        if (entry.isNew) btn.append(el('span', 'mega-card-new', 'NOUVEAU'));
+        btn.append(cardFrame(entry.card, { disableVideo: true, eager: i === 0 }));
+        on(btn, 'click', () => openInspect(entry.card));
+        return btn;
+      }));
+    }
+    if (megaMore) {
+      const rest = megaLoot.length - top.length;
+      megaMore.textContent = rest > 0
+        ? `+ ${fmt(rest)} autre${rest > 1 ? 's' : ''} carte${rest > 1 ? 's' : ''} déjà rangée${rest > 1 ? 's' : ''} dans ta collection.`
+        : '';
+      megaMore.hidden = rest <= 0;
+    }
+  }
+
+  function closeMegaOpening({ goCollection = false } = {}) {
+    megaToken += 1;
+    clearMegaTimers();
+    megaBusy = false;
+    if (megaOpening) {
+      megaOpening.hidden = true;
+      megaOpening.setAttribute('aria-hidden', 'true');
+      megaOpening.classList.remove('is-results');
+      if (megaFlash) megaFlash.classList.remove('run');
+      if (megaResults) megaResults.classList.remove('is-in');
+    }
+    megaLoot = [];
+    renderInventory();
+    if (goCollection) { setTab('collection'); return; }
+    const focusTarget = megaOpenBtn && !megaOpenBtn.hidden && !megaOpenBtn.disabled ? megaOpenBtn : inventoryGoShop;
+    if (focusTarget) focusTarget.focus({ preventScroll: true });
+  }
+
+  on(megaOpenBtn, 'click', requestMegaOpen);
+  on($('mega-skip'), 'click', () => { SFX.tick(); showMegaResults(); });
+  on($('mega-close'), 'click', () => { SFX.tick(); closeMegaOpening(); });
+  on($('mega-collection'), 'click', () => { SFX.tick(); closeMegaOpening({ goCollection: true }); });
+  /* Échap : passe l'animation, puis ferme le butin. L'inspection de carte
+     et la confirmation ont leurs propres écouteurs prioritaires. */
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || !megaOpening || megaOpening.hidden) return;
+    if (!inspect.hidden) return;
+    if (confirmSheet && !confirmSheet.hidden) return;
+    e.preventDefault();
+    if (megaResults && !megaResults.hidden) closeMegaOpening();
+    else showMegaResults();
+  });
+
   if (shopView) {
     on(shopView, 'click', (e) => {
       const qtyBtn = e.target.closest('.qty-btn');

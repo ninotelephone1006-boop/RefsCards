@@ -2949,6 +2949,29 @@ html,body{background:var(--bg)}
   transition:transform .18s var(--ease-spring),background .18s}
 .inventory-sell-link:hover{transform:translateY(-2px);background:#f59e0b29}
 .inventory-sell-link[hidden]{display:none}
+/* « TOUT OUVRIR · 5 000 🪙 » : l'ouverture éclair de tout l'inventaire. */
+.inventory-mega{position:relative;display:flex;align-items:center;gap:12px;width:min(100%,620px);margin:14px auto 0;
+  padding:14px 18px;border-radius:16px;border:1px solid #fbbf2473;cursor:pointer;text-align:left;overflow:hidden;
+  background:linear-gradient(120deg,#3b1d6e,#7c3aed 34%,#c026d3 62%,#b45309 100%);background-size:220% 100%;
+  color:#fff;box-shadow:0 14px 34px -16px #a855f7cc,inset 0 1px 0 #ffffff2e;
+  animation:mega-btn-flow 5.5s linear infinite;transition:transform .18s var(--ease-spring),box-shadow .18s,filter .18s}
+.inventory-mega::after{content:"";position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(115deg,transparent 30%,#ffffff2b 46%,transparent 60%);background-size:260% 100%;
+  animation:mega-btn-shine 3.2s ease-in-out infinite}
+.inventory-mega:hover:not(:disabled){transform:translateY(-2px);box-shadow:0 20px 40px -16px #d946efcc;filter:brightness(1.07)}
+.inventory-mega:disabled{opacity:.55;cursor:not-allowed;animation:none;filter:saturate(.55)}
+.inventory-mega:disabled::after{animation:none;opacity:0}
+.inventory-mega[hidden]{display:none}
+.inventory-mega-bolt{flex:0 0 auto;display:grid;place-items:center;width:42px;height:42px;border-radius:12px;font-size:22px;
+  background:#ffffff1f;border:1px solid #ffffff38;box-shadow:inset 0 0 14px #fde04733;animation:mega-bolt-pulse 1.6s ease-in-out infinite}
+.inventory-mega:disabled .inventory-mega-bolt{animation:none}
+.inventory-mega-text{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1 1 auto}
+.inventory-mega-text b{font:900 15px/1.2 'Space Grotesk',sans-serif;letter-spacing:.05em;text-shadow:0 2px 10px #00000073}
+.inventory-mega-text small{font:600 11.5px/1.35 'DM Sans',sans-serif;color:#f5eaffd9}
+.inventory-mega-arrow{flex:0 0 auto;font-size:20px;font-weight:900;color:#fde68a;text-shadow:0 0 12px #fbbf24aa}
+@keyframes mega-btn-flow{0%{background-position:0% 0}100%{background-position:220% 0}}
+@keyframes mega-btn-shine{0%,55%{background-position:130% 0}90%,100%{background-position:-130% 0}}
+@keyframes mega-bolt-pulse{0%,100%{transform:scale(1);box-shadow:inset 0 0 14px #fde04733}50%{transform:scale(1.08);box-shadow:inset 0 0 20px #fde04766,0 0 16px #fde04740}}
 .inventory-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:16px;align-items:stretch}
 .inventory-card{position:relative;display:flex;flex-direction:column;gap:12px;overflow:hidden;padding:18px;border-radius:20px;
   background:linear-gradient(160deg,#1a122ecc,#0f0a1de6);border:1px solid #a855f738;
@@ -4366,6 +4389,348 @@ body:has(.inspect.is-open) .update-banner{display:none}
     animation: none !important;
   }
   .pack-opening { display: none !important; }
+}
+
+/* ============================ OUVERTURE ÉCLAIR ============================
+   « TOUT OUVRIR · 5 000 🪙 » (inventaire) : overlay plein écran qui fait
+   exploser les boosters les uns après les autres, puis affiche le butin
+   total. Modale : elle capture les clics (z-index au-dessus de la tabbar,
+   sous l'inspection de carte). Palette pilotée par [data-pack-type]. */
+.mega-opening {
+  position: fixed;
+  inset: 0;
+  z-index: 46;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  --mega-a: #c4a1ff;
+  --mega-b: #8b5cf6;
+  --mega-c: #f0abfc;
+}
+.mega-opening[hidden] { display: none; }
+.mega-opening[data-pack-type='rare'] { --mega-a: #fbbf24; --mega-b: #f59e0b; --mega-c: #fde68a; }
+.mega-opening[data-pack-type='doubleRare'] { --mega-a: #ff24cf; --mega-b: #c80087; --mega-c: #ff86e7; }
+.mega-opening[data-pack-type='legend'] { --mega-a: #fb923c; --mega-b: #dc2626; --mega-c: #fbbf24; }
+.mega-opening[data-pack-type='video'] { --mega-a: #22d3ee; --mega-b: #ec4899; --mega-c: #67e8f9; }
+.mega-opening[data-pack-type='ultra'] { --mega-a: #67e8f9; --mega-b: #f0abfc; --mega-c: #fde047; }
+.mega-veil {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle at 50% 42%, color-mix(in srgb, var(--mega-b) 26%, transparent) 0%, transparent 62%),
+    radial-gradient(circle at 50% 45%, #14092390 0%, #06030df5 78%);
+  backdrop-filter: blur(9px);
+  animation: mega-veil-in .3s ease-out both;
+}
+.mega-beams {
+  position: absolute;
+  left: 50%;
+  top: 44%;
+  width: 150vmax;
+  height: 150vmax;
+  margin: -75vmax 0 0 -75vmax;
+  border-radius: 50%;
+  opacity: .5;
+  background: repeating-conic-gradient(
+    from 0deg,
+    color-mix(in srgb, var(--mega-a) 42%, transparent) 0deg 4deg,
+    transparent 4deg 14deg,
+    color-mix(in srgb, var(--mega-b) 34%, transparent) 14deg 17deg,
+    transparent 17deg 30deg
+  );
+  -webkit-mask-image: radial-gradient(circle, #000 3%, #000b 34%, transparent 62%);
+  mask-image: radial-gradient(circle, #000 3%, #000b 34%, transparent 62%);
+  mix-blend-mode: screen;
+  animation: mega-beams-spin 9s linear infinite;
+  transition: opacity .4s ease;
+}
+.mega-opening.is-results .mega-beams { opacity: .22; }
+.mega-flash {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  opacity: 0;
+  pointer-events: none;
+  background: radial-gradient(circle at 50% 44%, #fff, color-mix(in srgb, var(--mega-a) 60%, transparent) 40%, transparent 75%);
+}
+.mega-flash.run { animation: mega-flash-run .7s ease-out both; }
+
+/* --- Scène : booster qui explose en rafale --- */
+.mega-scene {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: min(92vw, 560px);
+  padding: 20px 14px;
+  text-align: center;
+  animation: mega-scene-in .38s var(--ease-out) both;
+}
+.mega-kicker {
+  margin: 0;
+  font: 700 10px/1 'Space Grotesk', sans-serif;
+  letter-spacing: .4em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--mega-a) 85%, #fff);
+  text-shadow: 0 0 16px color-mix(in srgb, var(--mega-a) 70%, transparent);
+}
+.mega-title {
+  margin: 0;
+  font: 900 clamp(24px, 6vw, 40px)/1.1 'Space Grotesk', sans-serif;
+  letter-spacing: -.5px;
+  color: #fff;
+  text-shadow: 0 0 26px color-mix(in srgb, var(--mega-a) 55%, transparent);
+}
+.mega-title em { font-style: normal; color: var(--mega-a); }
+.mega-pack-wrap {
+  position: relative;
+  width: min(38vmin, 250px);
+  margin: 8px 0 2px;
+  filter: drop-shadow(0 22px 36px #000c) drop-shadow(0 0 34px color-mix(in srgb, var(--mega-a) 60%, transparent));
+}
+.mega-pack-img {
+  display: block;
+  width: 100%;
+  height: auto;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+.mega-pack-wrap.is-in { animation: mega-pack-in .3s cubic-bezier(.2, 1.3, .4, 1) both; }
+.mega-pack-wrap.is-pop { animation: mega-pack-pop .17s ease-out both; }
+.mega-pack-wrap.is-burst { animation: mega-pack-burst .32s cubic-bezier(.16, 1, .3, 1) both; }
+.mega-ring {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 130%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 2px solid color-mix(in srgb, var(--mega-a) 85%, #fff);
+  box-shadow: 0 0 24px color-mix(in srgb, var(--mega-a) 70%, transparent);
+  opacity: 0;
+  transform: translate(-50%, -50%) scale(.2);
+  pointer-events: none;
+}
+.mega-ring-2 { border-style: dashed; border-color: color-mix(in srgb, var(--mega-c) 85%, #fff); }
+.mega-pack-wrap.is-pop .mega-ring { animation: mega-ring-wave .4s ease-out both; }
+.mega-pack-wrap.is-burst .mega-ring { animation: mega-ring-wave .55s ease-out both; }
+.mega-pack-wrap.is-burst .mega-ring-2 { animation-delay: .07s; }
+.mega-pack-badge {
+  position: absolute;
+  left: 50%;
+  bottom: -14px;
+  transform: translateX(-50%);
+  padding: 5px 14px;
+  border-radius: 999px;
+  white-space: nowrap;
+  font: 800 11px/1 'Space Grotesk', sans-serif;
+  letter-spacing: .14em;
+  color: #fff;
+  background: color-mix(in srgb, var(--mega-b) 72%, #000);
+  border: 1px solid color-mix(in srgb, var(--mega-a) 70%, #fff);
+  box-shadow: 0 6px 18px -6px color-mix(in srgb, var(--mega-a) 80%, transparent);
+}
+.mega-count {
+  margin: 14px 0 0;
+  font: 900 clamp(22px, 5vw, 32px)/1 'Space Grotesk', sans-serif;
+  font-variant-numeric: tabular-nums;
+  color: #fff;
+  text-shadow: 0 0 18px color-mix(in srgb, var(--mega-a) 60%, transparent);
+}
+.mega-progress {
+  width: min(70%, 300px);
+  height: 7px;
+  border-radius: 99px;
+  background: #ffffff1c;
+  border: 1px solid #ffffff24;
+  overflow: hidden;
+}
+.mega-progress i {
+  display: block;
+  height: 100%;
+  width: 0%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--mega-b), var(--mega-a), var(--mega-c));
+  box-shadow: 0 0 12px color-mix(in srgb, var(--mega-a) 80%, transparent);
+  transition: width .18s ease-out;
+}
+.mega-skip {
+  margin-top: 10px;
+  padding: 9px 18px;
+  border-radius: 999px;
+  border: 1px solid #ffffff33;
+  background: #ffffff10;
+  color: #e9defc;
+  font: 700 12px 'Space Grotesk', sans-serif;
+  letter-spacing: .04em;
+  cursor: pointer;
+  transition: background .18s, transform .18s var(--ease-spring);
+}
+.mega-skip:hover { background: #ffffff22; transform: translateY(-1px); }
+
+/* --- Butin total --- */
+.mega-results {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  width: min(94vw, 780px);
+  max-height: 100%;
+  padding: 26px 16px calc(26px + env(safe-area-inset-bottom));
+  overflow-y: auto;
+  text-align: center;
+}
+.mega-results.is-in { animation: mega-scene-in .42s var(--ease-out) both; }
+.mega-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 9px;
+  width: min(100%, 640px);
+}
+.mega-stat {
+  padding: 12px 8px;
+  border-radius: 14px;
+  border: 1px solid #ffffff1f;
+  background: linear-gradient(150deg, #a855f721, #0f0a1dbb);
+}
+.mega-stat b {
+  display: block;
+  font: 900 21px/1.1 'Space Grotesk', sans-serif;
+  font-variant-numeric: tabular-nums;
+  color: #fff;
+}
+.mega-stat.mega-stat-coins b { color: #fde047; text-shadow: 0 0 14px #fbbf2466; }
+.mega-stat.mega-stat-new b { color: #86efac; text-shadow: 0 0 14px #22c55e55; }
+.mega-stat span {
+  display: block;
+  margin-top: 4px;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: #bda9d8;
+}
+.mega-best-label {
+  margin: 6px 0 0;
+  font: 800 11px/1 'Space Grotesk', sans-serif;
+  letter-spacing: .28em;
+  color: #c9a8fb;
+}
+.mega-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  width: min(100%, 680px);
+  align-items: start;
+}
+.mega-card {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 5 / 7;
+  container-type: inline-size;
+  padding: 0;
+  border: 1px solid var(--mega-r-color, #a855f7);
+  border-radius: clamp(9px, 1.6vw, 15px);
+  background: #120b1e;
+  box-shadow: 0 9px 26px -13px var(--mega-r-color, #a855f7);
+  cursor: zoom-in;
+  animation: mega-card-arrive .5s var(--ease-out) calc(var(--mega-i, 0) * 60ms) both;
+  transition: transform .18s var(--ease-out), box-shadow .18s ease;
+}
+.mega-card:hover { transform: translateY(-3px); box-shadow: 0 14px 30px -12px var(--mega-r-color, #a855f7); }
+.mega-card:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.mega-card:first-child {
+  grid-column: span 2;
+  grid-row: span 2;
+  box-shadow: 0 0 34px -10px var(--mega-r-color, #a855f7), 0 14px 34px #0009;
+}
+.mega-card-badge {
+  position: absolute;
+  top: -9px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 3;
+  padding: 3px 10px;
+  border-radius: 999px;
+  white-space: nowrap;
+  font: 800 8.5px/1.4 'Space Grotesk', sans-serif;
+  letter-spacing: .1em;
+  color: #140c02;
+  background: linear-gradient(90deg, #fde047, #fbbf24);
+  box-shadow: 0 4px 14px -4px #fbbf24cc;
+}
+.mega-card-new {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 3;
+  padding: 3px 7px;
+  border-radius: 999px;
+  font: 800 8px/1.3 'Space Grotesk', sans-serif;
+  letter-spacing: .08em;
+  color: #052e12;
+  background: linear-gradient(90deg, #86efac, #4ade80);
+  box-shadow: 0 4px 12px -4px #22c55eaa;
+}
+.mega-more { margin: 0; font: 600 12.5px/1.4 'DM Sans', sans-serif; color: var(--muted); }
+.mega-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 4px; }
+.mega-btn {
+  padding: 12px 22px;
+  border-radius: 13px;
+  font: 800 13px 'Space Grotesk', sans-serif;
+  letter-spacing: .04em;
+  cursor: pointer;
+  transition: transform .18s var(--ease-spring), filter .18s, background .18s;
+}
+.mega-btn:hover { transform: translateY(-2px); filter: brightness(1.08); }
+.mega-btn.primary {
+  border: 1px solid #a855f788;
+  background: linear-gradient(135deg, #7c3aed, #a855f7);
+  color: #fff;
+  box-shadow: 0 12px 28px -14px #a855f7cc;
+}
+.mega-btn.ghost { border: 1px solid #ffffff2e; background: #ffffff0f; color: #e9defc; }
+.mega-btn.ghost:hover { background: #ffffff1e; }
+
+@keyframes mega-veil-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes mega-beams-spin { to { transform: rotate(360deg); } }
+@keyframes mega-scene-in { from { opacity: 0; transform: translateY(16px) scale(.97); } to { opacity: 1; transform: none; } }
+@keyframes mega-flash-run { 0% { opacity: 0; } 14% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes mega-pack-in {
+  0% { opacity: 0; transform: translateY(46px) scale(.4) rotate(-9deg); }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes mega-pack-pop {
+  0% { transform: scale(1) rotate(0deg); filter: brightness(1); }
+  40% { transform: scale(1.1) rotate(-2.5deg); filter: brightness(1.6); }
+  100% { transform: scale(1) rotate(0deg); filter: brightness(1); }
+}
+@keyframes mega-pack-burst {
+  0% { opacity: 1; transform: scale(1); filter: brightness(1.4); }
+  100% { opacity: 0; transform: scale(1.65) rotate(5deg); filter: brightness(2.6); }
+}
+@keyframes mega-ring-wave {
+  0% { opacity: .95; transform: translate(-50%, -50%) scale(.2); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(1.5); }
+}
+@keyframes mega-card-arrive {
+  from { opacity: 0; transform: translateY(14px) scale(.9); }
+  to { opacity: 1; transform: none; }
+}
+@media (max-width: 560px) {
+  .mega-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mega-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
+  .mega-card:first-child { grid-column: span 2; grid-row: span 2; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .inventory-mega, .inventory-mega::after, .inventory-mega-bolt,
+  .mega-opening *, .mega-card { animation: none !important; }
+  .mega-progress i { transition: none; }
 }
 
 /* Fin d'ouverture : la carte phare domine la galerie, le reste descend par rareté. */
