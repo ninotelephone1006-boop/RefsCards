@@ -24,10 +24,12 @@ service cloud.firestore {
       }
       /* État « nouvelle partie » écrit par la réinitialisation globale. Le
          propriétaire ne peut écrire QUE cet état exact (pièces, cartes, packs
-         et progression à zéro, pack de début ré-offert, génération incrémentée)
-         et ne toucher à rien d'autre : amis, chapeaux et drapeaux de
-         récompense restent ceux du joueur. Les anciens champs hérités
-         (questBaseline, freeDate, freeUsed) doivent avoir disparu. */
+         et progression à zéro, pack de début ré-offert, génération incrémentée,
+         cadeau de nouvelle saison : `resetGift` Pack Ultra, 0 à 10, et
+         exactement autant dans packStock.ultra) et ne toucher à rien d'autre :
+         amis, chapeaux et drapeaux de récompense restent ceux du joueur. Les
+         anciens champs hérités (questBaseline, freeDate, freeUsed) doivent
+         avoir disparu. */
       function freshSave() {
         let d = request.resource.data;
         let stock = d.packStock;
@@ -36,7 +38,7 @@ service cloud.firestore {
             'fusions', 'packsBought', 'freePacks', 'marketSales', 'marketEarned', 'marketBuys',
             'xp', 'quests', 'achievements', 'notifications',
             'streakDate', 'streak', 'claimedDays',
-            'questBaseline', 'freeDate', 'freeUsed', 'resetGen', 'updatedAt'])
+            'questBaseline', 'freeDate', 'freeUsed', 'resetGen', 'resetGift', 'updatedAt'])
           && d.coins is int && d.coins == 0
           && d.firstPack == true
           && d.collection is list && d.collection.size() == 0
@@ -47,7 +49,9 @@ service cloud.firestore {
           && stock.rare is int && stock.rare == 0
           && stock.legend is int && stock.legend == 0
           && stock.video is int && stock.video == 0
-          && (!('ultra' in stock) || (stock.ultra is int && stock.ultra == 0))
+          && stock.ultra is int
+          && d.resetGift is int && d.resetGift >= 0 && d.resetGift <= 10
+          && stock.ultra == d.resetGift
           && (!('doubleRare' in stock) || (stock.doubleRare is int && stock.doubleRare == 0))
           && d.fusions is int && d.fusions == 0
           && d.packsBought is int && d.packsBought == 0
@@ -74,7 +78,7 @@ service cloud.firestore {
          (identifiants seuls) mais ne peut en lire aucune individuellement. */
       allow list: if isGameOwner();
       allow create, update: if ownsSave()
-        && request.resource.data.keys().hasOnly(['coins', 'firstPack', 'collection', 'friends', 'packsOpened', 'packStock', 'decoOwned', 'decoEquipped', 'decoReleaseClaimed', 'streakDate', 'streak', 'claimedDays', 'fusions', 'packsBought', 'freePacks', 'marketSales', 'marketEarned', 'marketBuys', 'xp', 'quests', 'questBaseline', 'achievements', 'notifications', 'leaderboardAnnounced', 'resetGen', 'updatedAt', 'freeDate', 'freeUsed'])
+        && request.resource.data.keys().hasOnly(['coins', 'firstPack', 'collection', 'friends', 'packsOpened', 'packStock', 'decoOwned', 'decoEquipped', 'decoReleaseClaimed', 'streakDate', 'streak', 'claimedDays', 'fusions', 'packsBought', 'freePacks', 'marketSales', 'marketEarned', 'marketBuys', 'xp', 'quests', 'questBaseline', 'achievements', 'notifications', 'leaderboardAnnounced', 'resetGen', 'resetGift', 'updatedAt', 'freeDate', 'freeUsed'])
         /* `resetGen` : numéro de génération de la sauvegarde, incrémenté par
            chaque réinitialisation globale. Le jeu l'envoie à chaque
            sauvegarde : un joueur qui avait le jeu ouvert pendant la
@@ -89,6 +93,13 @@ service cloud.firestore {
             || resource == null
             || !('resetGen' in resource.data)
             || request.resource.data.resetGen == resource.data.resetGen)
+        /* `resetGift` : nombre de Pack Ultra crédités par la dernière
+           réinitialisation (présenté par l'annonce « Nouvelle saison »). Le
+           joueur le conserve tel quel d'une sauvegarde à l'autre. */
+        && (!('resetGift' in request.resource.data)
+            || (request.resource.data.resetGift is int
+                && request.resource.data.resetGift >= 0
+                && request.resource.data.resetGift <= 10))
         && (!('decoReleaseClaimed' in request.resource.data) || request.resource.data.decoReleaseClaimed is bool)
         && request.resource.data.coins is int
         && request.resource.data.coins >= 0

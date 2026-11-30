@@ -231,7 +231,7 @@ async function boot(store, email = ADMIN_EMAIL, options = {}) {
 }
 
 const text = (node) => (node ? String(node.textContent).replace(/\s+/g, ' ').trim() : '');
-const freshPackStock = { classic: 0, rare: 0, legend: 0, video: 0, ultra: 0, doubleRare: 0 };
+const freshPackStock = (ultra) => ({ classic: 0, rare: 0, legend: 0, video: 0, ultra, doubleRare: 0 });
 
 (async () => {
   /* 0. Balisage, styles, règles : le bloc existe, est réservé au panneau
@@ -246,11 +246,13 @@ const freshPackStock = { classic: 0, rare: 0, legend: 0, video: 0, ultra: 0, dou
     assert.ok(resetBlock.closest('#admin-panel'), 'le bloc de réinitialisation est dans le panneau admin (masqué pour les autres)');
     assert.equal(resetBlock.getAttribute('aria-labelledby'), 'admin-reset-title', 'bloc libellé');
     assert.equal(dom.window.document.getElementById('admin-reset-gifts').checked, true, 'cadeaux et défis supprimés par défaut');
+    assert.equal(dom.window.document.getElementById('admin-reset-gift').value, '3', '3 Pack Ultra offerts à chaque ancien joueur par défaut');
     dom.window.close();
     assert.match(fs.readFileSync('styles.css', 'utf8'), /\.admin-reset\{/, 'styles.css habille le bloc de réinitialisation');
-    assert.match(html, /<meta name="app-version" content="2026\.11\.30-1">/, 'version déployée incrémentée');
-    assert.match(html, /app\.js\?v=2026\.11\.30-1/, 'app.js versionné');
-    assert.match(html, /styles\.css\?v=2026\.11\.30-1/, 'styles.css versionné');
+    assert.match(html, /<meta name="app-version" content="2026\.11\.30-2">/, 'version déployée incrémentée');
+    assert.match(html, /app\.js\?v=2026\.11\.30-2/, 'app.js versionné');
+    assert.match(html, /styles\.css\?v=2026\.11\.30-2/, 'styles.css versionné');
+
 
     const rules = fs.readFileSync('firestore.rules', 'utf8');
     assert.match(rules, /function isGameOwner\(\) \{\s*return request\.auth != null\s*&& request\.auth\.token\.email == 'ninotelephone1006@gmail\.com';\s*\}/,
@@ -266,6 +268,7 @@ const freshPackStock = { classic: 0, rare: 0, legend: 0, video: 0, ultra: 0, dou
     assert.match(fresh, /d\.coins is int && d\.coins == 0/, 'la réinitialisation ne peut écrire que 0 pièce');
     assert.match(fresh, /d\.collection is list && d\.collection\.size\(\) == 0/, '…et une collection vide');
     assert.match(fresh, /d\.firstPack == true/, '…et ré-offre le pack de début');
+    assert.match(fresh, /d\.resetGift is int && d\.resetGift >= 0 && d\.resetGift <= 10\s*&& stock\.ultra == d\.resetGift/, 'le cadeau (resetGift) est borné et égal au stock de Pack Ultra écrit');
     assert.match(fresh, /d\.diff\(resource\.data\)\.affectedKeys\(\)\.hasOnly\(\[/, 'seules les clés listées peuvent changer');
     for (const key of ['friends', 'decoOwned', 'decoEquipped', 'decoReleaseClaimed', 'leaderboardAnnounced']) {
       assert.doesNotMatch(fresh, new RegExp(`'${key}'`), `les clés d'identité (${key}) sont hors de portée du propriétaire`);
@@ -330,6 +333,7 @@ const freshPackStock = { classic: 0, rare: 0, legend: 0, video: 0, ultra: 0, dou
     /* 3 sauvegardes + 4 profils + 2 annonces + 1 négociation + 1 cadeau + 1 défi. */
     assert.match(message, /12 écritures/, `nombre d'écritures annoncées, vu : ${message}`);
     assert.match(message, /comptes, pseudos, photos, amis et chapeaux conservés/, 'ce qui est conservé est dit');
+    assert.match(message, /3× Pack Ultra Rare pour chaque joueur/, 'le cadeau de nouvelle saison est annoncé');
     assert.match(text(doc.getElementById('admin-reset-count')), /3 joueurs · 2 annonces · ≈ 12 écritures/, 'compteur résumé sous le bouton');
     assert.equal(doc.getElementById('admin-reset-run').disabled, false, 'bouton réactivé après l\'analyse');
     assert.equal(JSON.stringify(store), before, 'aucune écriture avant confirmation');
@@ -358,7 +362,8 @@ const freshPackStock = { classic: 0, rare: 0, legend: 0, video: 0, ultra: 0, dou
       assert.equal(save.firstPack, true, `${uid} : pack de début ré-offert`);
       assert.deepEqual(save.collection, [], `${uid} : collection vide`);
       assert.equal(save.packsOpened, 0, `${uid} : boosters ouverts à 0`);
-      assert.deepEqual(save.packStock, freshPackStock, `${uid} : inventaire de packs vide`);
+      assert.deepEqual(save.packStock, freshPackStock(3), `${uid} : inventaire vide sauf le cadeau (3 Pack Ultra)`);
+      assert.equal(save.resetGift, 3, `${uid} : cadeau de nouvelle saison mémorisé`);
       for (const key of ['fusions', 'packsBought', 'freePacks', 'marketSales', 'marketEarned', 'marketBuys', 'xp', 'streak']) {
         assert.equal(save[key], 0, `${uid} : ${key} à 0`);
       }
@@ -416,9 +421,21 @@ const freshPackStock = { classic: 0, rare: 0, legend: 0, video: 0, ultra: 0, dou
     assert.equal(doc.getElementById('admin-reset-count').textContent, '', 'compteur vidé');
     assert.equal(doc.getElementById('admin-coins').value, '0', 'le panneau reflète la nouvelle partie (0 pièce)');
     assert.equal(doc.getElementById('confirm-sheet').hidden, true, 'boîte de confirmation refermée');
+    /* Le propriétaire voit l'annonce « Nouvelle saison » : aperçu exact de
+       ce que verront les joueurs, avec le cadeau. */
+    assert.equal(doc.getElementById('season-sheet').hidden, false, 'annonce « Nouvelle saison » ouverte pour le propriétaire');
+    assert.equal(text(doc.getElementById('season-x3')), '×3', 'badge ×3');
+    assert.equal(text(doc.getElementById('season-gift-amount')), '3× Pack Ultra Rare', 'cadeau présenté');
+    assert.equal(doc.getElementById('season-gift').hidden, false, 'vitrine du cadeau visible');
+    assert.equal(doc.getElementById('notif-badge').hidden, false, 'notification dans la cloche');
+    assert.ok(Number(doc.getElementById('notif-badge').textContent) >= 1, 'au moins une notification non lue (la nouvelle saison)');
     /* La sauvegarde du propriétaire a été rechargée, puis resauvegardée avec
        la génération courante : le pack de début est crédité, les pièces 0. */
     await wait(400);
+    assert.match(String(store.playerSaves.me.notifications[0] && store.playerSaves.me.notifications[0].title), /Nouvelle saison : 3× Pack Ultra/, 'notification de nouvelle saison persistée');
+    doc.getElementById('season-ok').click();
+    await wait(60);
+    assert.equal(doc.getElementById('season-sheet').hidden, true, 'annonce refermée');
     assert.equal(store.playerSaves.me.resetGen, 1, 'génération inchangée par la sauvegarde suivante');
     assert.equal(store.playerSaves.me.coins, 0, 'aucune ancienne donnée réécrite');
     assert.deepEqual(store.playerSaves.me.collection, [], 'collection toujours vide');
@@ -433,15 +450,22 @@ const freshPackStock = { classic: 0, rare: 0, legend: 0, video: 0, ultra: 0, dou
     doc.querySelector('[data-tab="account"]').click();
     await wait(30);
     doc.getElementById('admin-reset-gifts').checked = false;
+    doc.getElementById('admin-reset-gift').value = '0';
     doc.getElementById('admin-reset-run').click();
     await wait(120);
     assert.match(text(doc.getElementById('confirm-message')), /cadeaux de pièces et défis en cours conservés/i, 'le récapitulatif le dit');
+    assert.match(text(doc.getElementById('confirm-message')), /Aucun Pack Ultra offert/, 'pas de cadeau quand le champ vaut 0');
     doc.getElementById('confirm-ok').click();
     await wait(150);
     assert.deepEqual(store.marketListings, {}, 'annonces supprimées');
     assert.deepEqual(store.marketOffers, {}, 'négociations supprimées');
     assert.ok(store.coinGifts.g1, 'cadeau conservé');
     assert.ok(store.coinFlips.f1, 'défi conservé');
+    assert.deepEqual(store.playerSaves.ami1.packStock, freshPackStock(0), 'aucun Pack Ultra crédité');
+    assert.equal(store.playerSaves.ami1.resetGift, 0, 'resetGift à 0');
+    assert.equal(doc.getElementById('season-sheet').hidden, false, 'annonce quand même (sans cadeau)');
+    assert.equal(doc.getElementById('season-gift').hidden, true, 'vitrine masquée');
+    assert.match(text(doc.getElementById('season-hint')), /pack offert du début/, 'le pack de début est rappelé');
     w.close();
     console.log('PASS option : cadeaux et défis conservés quand la case est décochée');
   }
@@ -509,7 +533,11 @@ const freshPackStock = { classic: 0, rare: 0, legend: 0, video: 0, ultra: 0, dou
     assert.equal(store.playerSaves.me.coins, 0, 'l\'écriture de génération ancienne a été refusée : 0 pièce dans le cloud');
     assert.deepEqual(store.playerSaves.me.collection, [], 'les anciennes cartes n\'ont pas été réécrites');
     assert.equal(doc.getElementById('admin-coins').value, '0', 'l\'interface montre la sauvegarde cloud rechargée');
-    assert.match(text(doc.getElementById('toast')), /réinitialisé/i, 'le joueur est prévenu');
+    assert.equal(doc.getElementById('season-sheet').hidden, false, 'le joueur est prévenu par l\'annonce « Nouvelle saison »');
+    assert.equal(doc.getElementById('season-gift').hidden, true, 'pas de vitrine de cadeau (resetGift absent)');
+    assert.equal(doc.getElementById('season-nogift').hidden, false, 'message « pas de cadeau » affiché');
+    doc.getElementById('season-ok').click();
+    await wait(60);
     /* La sauvegarde suivante (génération à jour) est acceptée. */
     doc.getElementById('admin-coins').value = '777';
     doc.getElementById('admin-coins-set').click();

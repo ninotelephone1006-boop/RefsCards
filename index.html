@@ -9,7 +9,7 @@
   <!-- Version du site : relue par version-check.js. Incrémente-la à chaque
        déploiement (avec les ?v= des fichiers modifiés) : un onglet déjà
        ouvert comparera sa version à celle-ci et proposera de recharger. -->
-  <meta name="app-version" content="2026.11.30-1">
+  <meta name="app-version" content="2026.11.30-2">
   <!-- Logo du jeu (RF doré) : icône de l'onglet, de l'écran d'accueil iPhone /
        Android (PWA) et de la fenêtre autonome. Les fichiers sont dans
        assets/icons/ ; manifest.webmanifest décrit l'installation. -->
@@ -25,7 +25,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=2026.11.30-1">
+  <link rel="stylesheet" href="styles.css?v=2026.11.30-2">
   <link rel="stylesheet" href="pixel-theme.css?v=2026.11.28-8">
   <!-- Les SDK Firebase « compat » sont des scripts classiques (UMD) : ils
        exposent l'objet global `firebase` utilisé par app.js. -->
@@ -51,7 +51,7 @@
        rechargement automatique). Indépendant de app.js : le bandeau
        fonctionne même si une ancienne version est restée en cache. -->
   <script src="version-check.js?v=2026.11.26-2" defer></script>
-  <script src="app.js?v=2026.11.30-1" defer></script>
+  <script src="app.js?v=2026.11.30-2" defer></script>
   <!-- Filet de sécurité : si les scripts locaux ne démarrent pas (ancienne
        version en cache, script bloqué, syntaxe invalide…), le clic sur
        « Se connecter avec Google » affiche une explication au lieu de rester
@@ -738,7 +738,11 @@
                  Firestore (isGameOwner / freshSave / freshProfileStats). -->
             <section class="admin-reset" id="admin-reset" aria-labelledby="admin-reset-title">
               <h4 id="admin-reset-title">♻️ Réinitialiser le jeu</h4>
-              <p class="admin-reset-sub">Remet tous les joueurs à zéro : cartes, packs, pièces, quêtes, XP et succès, et vide le marché (annonces et négociations). Les comptes restent intacts : pseudo, photo, code ami, liste d'amis et chapeaux achetés. Chacun recevra à nouveau le pack offert du début. À lancer quand personne ne joue : un joueur qui a le jeu ouvert bascule sur la nouvelle partie à sa prochaine sauvegarde. Nécessite les dernières règles Firestore publiées.</p>
+              <p class="admin-reset-sub">Remet tous les joueurs à zéro : cartes, packs, pièces, quêtes, XP et succès, et vide le marché (annonces et négociations). Les comptes restent intacts : pseudo, photo, code ami, liste d'amis et chapeaux achetés. Chacun recevra à nouveau le pack offert du début, et découvrira une annonce animée « Nouvelle saison » à son prochain chargement. À lancer quand personne ne joue : un joueur qui a le jeu ouvert bascule sur la nouvelle partie à sa prochaine sauvegarde. Nécessite les dernières règles Firestore publiées.</p>
+              <div class="admin-row admin-reset-row">
+                <label for="admin-reset-gift">🎁 Pack Ultra offerts à chaque ancien joueur (0 à 10, crédités par la réinitialisation)</label>
+                <input id="admin-reset-gift" type="number" min="0" max="10" step="1" value="3" inputmode="numeric" autocomplete="off">
+              </div>
               <label class="admin-reset-check" for="admin-reset-gifts"><input id="admin-reset-gifts" type="checkbox" checked> Supprimer aussi les cadeaux de pièces et les défis pile ou face en cours</label>
               <div class="admin-reset-actions">
                 <button class="mini-btn danger" id="admin-reset-run" type="button">Réinitialiser le jeu…</button>
@@ -1292,6 +1296,54 @@
             <button class="mini-btn primary promo-cta" id="deco-release-see" type="button">VOIR LES DÉCOS →</button>
           </div>
           <p class="promo-hint">Cadeau crédité automatiquement sur ton compte · Bonne ouverture !</p>
+        </div>
+      </div>
+
+      <!-- ================= NOUVELLE SAISON · APRÈS UNE RÉINITIALISATION ================
+           Annonce animée montrée UNE fois par génération de sauvegarde (resetGen)
+           et par appareil, au chargement qui suit une réinitialisation globale
+           décidée par le propriétaire (Compte → Administration → ♻️). Elle
+           explique ce qui a été remis à zéro, ce qui a été conservé, et présente
+           le cadeau déjà crédité par la réinitialisation (resetGift Pack Ultra).
+           Voir maybeShowSeasonReset() dans app.js. -->
+      <div class="sheet sheet-promo season-sheet" id="season-sheet" hidden role="dialog" aria-modal="true" aria-labelledby="season-title" aria-describedby="season-desc">
+        <div class="sheet-backdrop" data-close-season></div>
+        <div class="sheet-dialog sheet-promo-dialog season-dialog">
+          <button class="sheet-x" id="season-x" type="button" aria-label="Fermer l'annonce de la nouvelle saison">✕</button>
+          <div class="promo-aurora season-aurora" aria-hidden="true"></div>
+          <div class="promo-rays" aria-hidden="true"></div>
+          <div class="deco-confetti" aria-hidden="true">
+            <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+          </div>
+          <div class="season-emblem" aria-hidden="true"><span class="season-emblem-halo"></span><span class="season-emblem-icon">♻️</span></div>
+          <p class="kicker promo-kicker"><span>✦</span> NOUVELLE SAISON <span>✦</span></p>
+          <h3 class="promo-title season-title" id="season-title">Tout le monde repart de zéro<em> !</em></h3>
+          <p class="promo-sub" id="season-desc">Le créateur a réinitialisé le jeu : cartes, packs, pièces, quêtes et marché sont remis à zéro pour tous les joueurs. Ton compte, ton pseudo, ta photo et tes amis restent intacts.</p>
+
+          <div class="deco-gift-showcase season-gift" id="season-gift" aria-label="Cadeau de nouvelle saison">
+            <div class="deco-gift-item season-gift-item">
+              <span class="promo-off season-x3" aria-hidden="true"><b id="season-x3">×3</b><small>OFFERTS</small></span>
+              <div class="deco-gift-visual season-packs" aria-hidden="true">
+                <span class="season-pack" style="--i:0"><img src="assets/packetultra.png" alt="" draggable="false"></span>
+                <span class="season-pack" style="--i:1"><img src="assets/packetultra.png" alt="" draggable="false"></span>
+                <span class="season-pack" style="--i:2"><img src="assets/packetultra.png" alt="" draggable="false"></span>
+              </div>
+              <strong class="deco-gift-amount" id="season-gift-amount">3× Pack Ultra Rare</strong>
+              <span class="deco-gift-label">Déjà dans ton inventaire 🎁</span>
+            </div>
+          </div>
+          <p class="season-nogift" id="season-nogift" hidden>Pas de cadeau cette fois-ci — mais le pack offert du début t'attend dans ton inventaire.</p>
+
+          <div class="deco-release-preview season-preview">
+            <img src="assets/icons/icon-192.png" alt="" draggable="false">
+            <p><strong>Conservé :</strong> pseudo, photo, code ami, liste d'amis et chapeaux. <strong>Remis à zéro :</strong> cartes, packs, pièces, quêtes, succès et annonces du marché.</p>
+          </div>
+
+          <div class="sheet-actions promo-actions">
+            <button class="mini-btn" id="season-ok" type="button">Compris !</button>
+            <button class="mini-btn primary promo-cta" id="season-see" type="button">OUVRIR MES PACKS →</button>
+          </div>
+          <p class="promo-hint" id="season-hint">Bonne nouvelle saison · Tes packs t'attendent dans l'onglet Pack</p>
         </div>
       </div>
 
