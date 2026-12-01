@@ -138,7 +138,7 @@ service cloud.firestore {
            - Les sauvegardes créées AVANT ce champ n'en ont pas et restent
              hors verrou (on ne pénalise pas les joueurs existants). */
       function validSaveKeys() {
-        return request.resource.data.keys().hasOnly(['coins', 'firstPack', 'collection', 'friends', 'packsOpened', 'packStock', 'decoOwned', 'decoEquipped', 'decoReleaseClaimed', 'streakDate', 'streak', 'claimedDays', 'fusions', 'packsBought', 'freePacks', 'marketSales', 'marketEarned', 'marketBuys', 'xp', 'quests', 'questBaseline', 'achievements', 'notifications', 'leaderboardAnnounced', 'resetGen', 'resetGift', 'createdAt', 'updatedAt', 'freeDate', 'freeUsed']);
+        return request.resource.data.keys().hasOnly(['coins', 'firstPack', 'collection', 'friends', 'packsOpened', 'packStock', 'decoOwned', 'decoEquipped', 'frameOwned', 'frameEquipped', 'decoReleaseClaimed', 'streakDate', 'streak', 'claimedDays', 'fusions', 'packsBought', 'freePacks', 'marketSales', 'marketEarned', 'marketBuys', 'xp', 'quests', 'questBaseline', 'achievements', 'notifications', 'leaderboardAnnounced', 'resetGen', 'resetGift', 'createdAt', 'updatedAt', 'freeDate', 'freeUsed']);
       }
       /* Inscription : sceau obligatoire. Un client modifié qui l'omettrait
          serait de toute façon bloqué comme un compte neuf (transferUnlocked
@@ -218,6 +218,8 @@ service cloud.firestore {
                 && request.resource.data.freeUsed <= 10000))
         && (!('decoOwned' in request.resource.data) || (request.resource.data.decoOwned is list && request.resource.data.decoOwned.size() <= 50))
         && (!('decoEquipped' in request.resource.data) || (request.resource.data.decoEquipped is string && request.resource.data.decoEquipped.size() <= 32))
+        && (!('frameOwned' in request.resource.data) || (request.resource.data.frameOwned is list && request.resource.data.frameOwned.size() <= 50))
+        && (!('frameEquipped' in request.resource.data) || (request.resource.data.frameEquipped is string && request.resource.data.frameEquipped.size() <= 32))
         && (!('leaderboardAnnounced' in request.resource.data) || request.resource.data.leaderboardAnnounced is bool)
         && (!('notifications' in request.resource.data) || (request.resource.data.notifications is list && request.resource.data.notifications.size() <= 50))
         && (!('packStock' in request.resource.data)
