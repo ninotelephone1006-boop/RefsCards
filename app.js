@@ -1857,8 +1857,17 @@
 
     const buyChestWood = $('buy-chest-wood');
     if (buyChestWood) {
-      buyChestWood.textContent = `OUVRIR · ${fmt(CHEST_WOOD_PRICE)} 🪙`;
-      buyChestWood.disabled = state.coins < CHEST_WOOD_PRICE;
+      const missingForChest = Math.max(0, CHEST_WOOD_PRICE - state.coins);
+      buyChestWood.textContent = missingForChest > 0
+        ? `OUVRIR · ${fmt(CHEST_WOOD_PRICE)} 🪙 · IL MANQUE ${fmt(missingForChest)}`
+        : `OUVRIR · ${fmt(CHEST_WOOD_PRICE)} 🪙`;
+      buyChestWood.classList.toggle('is-too-expensive', missingForChest > 0);
+      /* Jamais `disabled` qui masquerait la raison : le clic explique. */
+      buyChestWood.disabled = false;
+      buyChestWood.setAttribute('aria-disabled', String(missingForChest > 0));
+      buyChestWood.title = missingForChest > 0
+        ? `Il te manque ${fmt(missingForChest)} 🪙`
+        : `Ouvrir le coffre pour ${fmt(CHEST_WOOD_PRICE)} 🪙`;
     }
 
     const updateBuy = (type, qtyEl, btn) => {
@@ -6288,120 +6297,289 @@
     on($(`frame-toggle-${id}`), 'click', () => toggleFrame(id));
   });
 
+  /* Si le PNG du coffre ne se charge pas (déploiement partiel, cache
+     corrompu, réseau), on garde un visuel : le sprite bascule sur l'emoji
+     de repli au lieu d'un carré vide. Vérifié une seule fois par page. */
+  const chestSpriteBroken = { checked: false };
+  function watchChestSprite() {
+    if (chestSpriteBroken.checked) return;
+    chestSpriteBroken.checked = true;
+    ['assets/chest-wood-closed.png', 'assets/chest-wood-open.png'].forEach((url) => {
+      const probe = new Image();
+      probe.onerror = () => {
+        document.querySelectorAll('.chest-sprite').forEach((node) => {
+          node.dataset.missing = '1';
+        });
+      };
+      probe.src = url;
+      if (probe.complete && probe.naturalWidth === 0 && probe.onerror) probe.onerror();
+    });
+  }
+  watchChestSprite();
+
+  let chestBusy = false;
+
   function closeChestModal() {
     const modal = $('chest-modal');
-    if (modal) modal.hidden = true;
+    if (modal) {
+      modal.hidden = true;
+      const sprite = $('chest-modal-sprite');
+      if (sprite) sprite.classList.remove('is-opening', 'is-open');
+    }
+    chestBusy = false;
   }
   on($('chest-modal-close'), 'click', closeChestModal);
   on($('chest-modal-ok'), 'click', closeChestModal);
   on($('chest-modal-backdrop'), 'click', closeChestModal);
 
-  function openWoodChest() {
-    if (state.coins < CHEST_WOOD_PRICE) {
-      SFX.snap();
-      setShopMsg(`Il te manque ${fmt(CHEST_WOOD_PRICE - state.coins)} 🪙 pour ouvrir le Coffre en bois.`);
-      return;
+  /* =============================================================== COFFRE
+     « Coffre en bois » du Shop : 1 000 🪙, une chance sur deux de tout
+     perdre (butin ≤ 300 🪙) et une sur deux de toucher le triple
+     (≈ 3 000 🪙 de valeur). Construit sur les VRAIES données du jeu :
+     `cardsDatabase` / `CardMutations` / `RARITIES` pour les cartes,
+     `state.packStock` pour les boosters, `DECO_*` / `FRAME_*` pour les
+     décors, `gainXp` pour l'XP (jamais `state.xp`, qui n'existe pas et
+     n'est pas sauvegardé). Toute la logique est enveloppée : une erreur
+     inattendue ne doit jamais laisser un écran figé sans explication. */
+  const CHEST_PACK_NAMES = {
+    classic: 'Pack Classique',
+    rare: 'Pack Rare',
+    doubleRare: 'Pack Double Rare',
+    legend: 'Pack Légende',
+    video: 'Pack Vidéo',
+    ultra: 'Pack Ultra Rare'
+  };
+  const CHEST_RARE_PACKS = ['rare', 'doubleRare', 'legend', 'ultra'];
+  const CHEST_LABELS = {
+    common: 'Commune', uncommon: 'Inhabituelle', rare: 'Rare', superrare: 'Super Rare',
+    epic: 'Épique', ultraepic: 'Ultra épique', legendary: 'Légendaire', mythic: 'Mythique',
+    divine: 'Divine', secret: 'Secrète', ultrasecret: 'Ultra Secrète',
+    hypersecret: 'Hyper Secrète', unique: 'Unique'
+  };
+
+  /* Carte tirée pour le coffre : une vraie carte du catalogue, avec sa
+     mutation Shiny éventuelle (mêmes conditions que le Pack classique ×1).
+     `exclude` évite d'offrir deux fois la même carte dans un même coffre. */
+  function chestDrawCard(minRank = 0, shinyMultiplier = 1, exclude = null) {
+    const all = (typeof cardsDatabase !== 'undefined' && Array.isArray(cardsDatabase)) ? cardsDatabase : [];
+    if (!all.length) return null;
+    const skip = exclude instanceof Set ? exclude : new Set();
+    let pool = all.filter((c) => {
+      const info = RARITIES[c.rarity] || RARITIES.common;
+      return info.rank >= minRank && !skip.has(c.id);
+    });
+    if (!pool.length) {
+      pool = all.filter((c) => !skip.has(c.id));
     }
-    state.coins -= CHEST_WOOD_PRICE;
-    const isJackpot = Math.random() < 0.5;
-    const loot = [];
-    let approxValue = 0;
+    if (!pool.length) return null;
+    const base = pool[Math.floor(Math.random() * pool.length)];
+    return CardMutations.roll(base, Math.random, shinyMultiplier);
+  }
 
-    if (!isJackpot) {
-      // Mauvais tirage : max 300 pièces au total
-      const coinRoll = 50 + Math.floor(Math.random() * 151); // 50..200
-      state.coins += coinRoll;
-      approxValue += coinRoll;
-      loot.push(`+${fmt(coinRoll)} 🪙`);
-
-      const pool = (typeof CARDS !== 'undefined' ? CARDS : []).filter((c) => c && (c.rarity === 'common' || c.rarity === 'uncommon'));
-      if (pool.length) {
-        const card = pool[Math.floor(Math.random() * pool.length)];
-        if (typeof addCard === 'function') addCard(card.id, 'normal');
-        const val = Math.min(100, (typeof cardSellValue === 'function' ? cardSellValue(card.id) : 50));
-        approxValue += val;
-        loot.push(`🃏 ${card.name} (${card.rarity})`);
-      }
-      approxValue = Math.min(300, approxValue);
-      SFX.snap();
-    } else {
-      // Jackpot (~3 000 pièces) : plein de trucs possibles dans le jeu
-      const bonusCoins = 500 + Math.floor(Math.random() * 401); // 500..900
-      state.coins += bonusCoins;
-      approxValue += bonusCoins;
-      loot.push(`+${fmt(bonusCoins)} 🪙`);
-
-      // Chance d'obtenir un chapeau non possédé
-      const unownedHats = DECO_TYPES.filter((id) => (state.decoOwned || []).indexOf(id) < 0);
-      if (unownedHats.length && Math.random() < 0.65) {
-        const hat = unownedHats[Math.floor(Math.random() * unownedHats.length)];
-        state.decoOwned = (state.decoOwned || []).concat([hat]);
-        approxValue += DECO_PRICES[hat] || 1500;
-        loot.push(`🎩 Chapeau : ${DECO_LABELS[hat] || hat}`);
-      } else {
-        // Sinon un cadre animé non possédé ou des packs
-        const unownedFrames = FRAME_TYPES.filter((id) => (state.frameOwned || []).indexOf(id) < 0);
-        if (unownedFrames.length && Math.random() < 0.6) {
-          const frame = unownedFrames[Math.floor(Math.random() * unownedFrames.length)];
-          state.frameOwned = (state.frameOwned || []).concat([frame]);
-          approxValue += 1500;
-          loot.push(`✨ Cadre : ${FRAME_LABELS[frame] || frame}`);
-        }
-      }
-
-      // 1 à 2 boosters aléatoires
-      const packChoices = ['classic', 'rare', 'legend', 'video'];
-      const packType = packChoices[Math.floor(Math.random() * packChoices.length)];
-      const packNames = { classic: 'Pack Classique', rare: 'Pack Rare', legend: 'Pack Légende', video: 'Pack Vidéo' };
-      state.packStock[packType] = (state.packStock[packType] || 0) + 1;
-      approxValue += 600;
-      loot.push(`📦 1× ${packNames[packType] || packType}`);
-
-      // 3 cartes aléatoires (plutôt rares)
-      const allCards = (typeof CARDS !== 'undefined' ? CARDS : []);
-      const goodCards = allCards.filter((c) => c && c.rarity !== 'common');
-      const cardPool = goodCards.length ? goodCards : allCards;
-      for (let i = 0; i < 3 && cardPool.length; i += 1) {
-        const card = cardPool[Math.floor(Math.random() * cardPool.length)];
-        if (typeof addCard === 'function') addCard(card.id, 'normal');
-        loot.push(`🃏 ${card.name} (${card.rarity})`);
-        approxValue += 250;
-      }
-
-      state.xp = (state.xp || 0) + 150;
-      loot.push('⚡ +150 XP');
-      SFX.chaChing();
+  /* Ajoute une carte à la collection en respectant le plafond des règles
+     Firestore (10 000 entrées) et marque les nouveautés pour la collection. */
+  function chestGiveCard(card) {
+    if (!card) return false;
+    if (state.collection.length >= 10000) return false;
+    const isNew = !state.collection.some((c) => (c.baseId || c.id) === (card.baseId || card.id));
+    state.collection.push(card);
+    if (isNew) {
+      fresh.add(card.id);
+      if (tabBadge) tabBadge.hidden = false;
     }
+    return true;
+  }
 
-    updateCoins();
-    save();
-    renderShop();
-    renderInventory();
-    renderAccount();
-    saveProfileSoon();
+  /* Cartes proposées dans le coffre. Mauvais tirage : une commune /
+     inhabituelle. Jackpot : trois cartes plutôt rares (Rare et au-delà). */
+  function chestPickCards(jackpot) {
+    const out = [];
+    const taken = new Set();
+    if (!jackpot) {
+      const card = chestDrawCard(0, 1, taken);
+      if (card) out.push(card);
+      return out;
+    }
+    for (let i = 0; i < 3; i += 1) {
+      const card = chestDrawCard(RARITIES.rare.rank, 2, taken);
+      if (!card) break;
+      taken.add(card.baseId || card.id);
+      out.push(card);
+    }
+    return out;
+  }
 
-    const modal = $('chest-modal');
-    const sprite = $('chest-modal-sprite');
-    const kicker = $('chest-modal-kicker');
-    const title = $('chest-modal-title');
-    const valEl = $('chest-modal-value');
-    const lootEl = $('chest-modal-loot');
-    if (modal && kicker && title && valEl && lootEl) {
+  function chestCardValue(card) {
+    if (!card) return 0;
+    const info = RARITIES[card.rarity] || RARITIES.common;
+    return Math.round(CardMutations.multiply(card, info.reward, 'reward') || 0);
+  }
+
+  function chestLabelFor(card) {
+    return `<strong>${CardMutations.label(card)}</strong> · ${CHEST_LABELS[card.rarity] || card.rarity}`;
+  }
+
+  /* Fait défiler le sprite du coffre jusqu'à la frame « ouvert », puis
+     affiche le butin. Sur un appareil qui réduit les animations (ou si
+     l'animation est absente), le butin apparaît tout de suite. */
+  function playChestOpening(sprite, done) {
+    let finished = false;
+    const finish = () => {
+      if (finished) return;
+      finished = true;
       if (sprite) {
         sprite.classList.remove('is-opening');
-        void sprite.offsetWidth;
-        sprite.classList.add('is-opening');
+        sprite.classList.add('is-open');
       }
-      kicker.textContent = isJackpot ? '✦ JACKPOT ! ✦' : '💀 COUP DE MALCHANCE...';
-      title.textContent = isJackpot ? 'Le coffre déborde de butin !' : 'Presque vide...';
-      valEl.textContent = `Valeur estimée : ≈ ${fmt(approxValue)} 🪙`;
-      lootEl.innerHTML = '';
-      loot.forEach((item) => {
-        const li = document.createElement('li');
-        li.textContent = item;
-        lootEl.appendChild(li);
-      });
-      modal.hidden = false;
+      done();
+    };
+    if (!sprite || (typeof reduceMotion !== 'undefined' && reduceMotion.matches)) {
+      finish();
+      return;
+    }
+    sprite.classList.remove('is-opening');
+    void sprite.offsetWidth;
+    sprite.classList.add('is-opening');
+    window.setTimeout(finish, 750);
+  }
+
+  /* Valeur « annoncée » d'une carte pour le coffre : resserrée sur la
+     fourchette affichée dans le Shop (≈ 3 000 pour un jackpot, ≤ 300 pour
+     un mauvais tirage). Une Divine ou une Secrète reste un vrai gain (la
+     carte est réelle et se revend au marché) : c'est un bonus, pas une
+     promesse de pièces. */
+  const chestValueFor = (card, min, max) => clamp(Math.round(chestCardValue(card)), min, max);
+
+  function openWoodChest() {
+    if (chestBusy) return;
+    if (state.coins < CHEST_WOOD_PRICE) {
+      const missing = CHEST_WOOD_PRICE - state.coins;
+      SFX.snap();
+      setShopMsg(`Il te manque ${fmt(missing)} 🪙 pour ouvrir le Coffre en bois.`);
+      showToast(`Il te manque ${fmt(missing)} 🪙 pour ouvrir le Coffre en bois.`);
+      return;
+    }
+    chestBusy = true;
+    const coinsBefore = state.coins;
+    try {
+      SFX.unlock();
+      const isJackpot = Math.random() < 0.5;
+      const loot = [];
+      let approxValue = 0;
+
+      state.coins -= CHEST_WOOD_PRICE;
+      state.packsOpened = Math.max(0, Number(state.packsOpened) || 0);
+
+      if (!isJackpot) {
+        /* Mauvais tirage : butin volontairement nul (≤ 300 🪙 de valeur). */
+        const coinRoll = 50 + Math.floor(Math.random() * 151); // 50..200
+        state.coins += coinRoll;
+        approxValue += coinRoll;
+        loot.push(`+${fmt(coinRoll)} 🪙`);
+        const cards = chestPickCards(false);
+        cards.forEach((card) => {
+          if (chestGiveCard(card)) {
+            approxValue += chestValueFor(card, 20, 80);
+            loot.push(`🃏 ${chestLabelFor(card)}`);
+          }
+        });
+        approxValue = Math.min(300, approxValue);
+        SFX.snap();
+      } else {
+        /* Jackpot (≈ 3 000 🪙 de valeur affichée) : pièces, décor non
+           possédé, booster, cartes plutôt rares. */
+        const bonusCoins = 900 + Math.floor(Math.random() * 601); // 900..1500
+        state.coins += bonusCoins;
+        approxValue += bonusCoins;
+        loot.push(`+${fmt(bonusCoins)} 🪙`);
+
+        const unownedHats = DECO_TYPES.filter((id) => (state.decoOwned || []).indexOf(id) < 0);
+        const unownedFrames = FRAME_TYPES.filter((id) => (state.frameOwned || []).indexOf(id) < 0);
+        const roll = Math.random();
+        if (unownedHats.length && (roll < 0.3 || !unownedFrames.length)) {
+          const hat = unownedHats[Math.floor(Math.random() * unownedHats.length)];
+          state.decoOwned = (state.decoOwned || []).concat([hat]);
+          approxValue += DECO_PRICES[hat] || 1500;
+          loot.push(`🎩 Chapeau : ${DECO_LABELS[hat] || hat}`);
+        } else if (unownedFrames.length && roll < 0.55) {
+          const frame = unownedFrames[Math.floor(Math.random() * unownedFrames.length)];
+          state.frameOwned = (state.frameOwned || []).concat([frame]);
+          approxValue += FRAME_PRICES[frame] || 2000;
+          loot.push(`✨ Cadre : ${FRAME_LABELS[frame] || frame}`);
+        } else {
+          const bonus = 500 + Math.floor(Math.random() * 501); // 500..1000
+          state.coins += bonus;
+          approxValue += bonus;
+          loot.push(`+${fmt(bonus)} 🪙 (bonus)`);
+        }
+
+        const packType = CHEST_RARE_PACKS[Math.floor(Math.random() * CHEST_RARE_PACKS.length)];
+        state.packStock[packType] = (state.packStock[packType] || 0) + 1;
+        approxValue += 600;
+        loot.push(`📦 1× ${CHEST_PACK_NAMES[packType] || packType}`);
+
+        chestPickCards(true).forEach((card) => {
+          if (chestGiveCard(card)) {
+            approxValue += chestValueFor(card, 80, 250);
+            loot.push(`🃏 ${chestLabelFor(card)}`);
+          }
+        });
+
+        /* L'XP ne fait pas partie de la « valeur » en pièces annoncée. */
+        if (typeof gainXp === 'function') gainXp(150);
+        loot.push('⚡ +150 XP');
+        SFX.chaChing();
+      }
+
+      updateCoins(state.coins - coinsBefore);
+      save();
+      renderShop();
+      renderInventory();
+      renderAccount();
+      saveProfileSoon();
+      if (typeof trackProgress === 'function') trackProgress({ silent: true });
+
+      const modal = $('chest-modal');
+      const sprite = $('chest-modal-sprite');
+      const kicker = $('chest-modal-kicker');
+      const title = $('chest-modal-title');
+      const valEl = $('chest-modal-value');
+      const lootEl = $('chest-modal-loot');
+      if (modal) {
+        if (kicker) kicker.textContent = isJackpot ? '✦ JACKPOT ! ✦' : '💀 COUP DE MALCHANCE...';
+        if (title) title.textContent = isJackpot ? 'Le coffre déborde de butin !' : 'Presque vide...';
+        if (valEl) valEl.textContent = `Valeur estimée : ≈ ${fmt(approxValue)} 🪙`;
+        if (lootEl) {
+          lootEl.innerHTML = '';
+          loot.forEach((item) => {
+            const li = document.createElement('li');
+            li.innerHTML = item;
+            lootEl.appendChild(li);
+          });
+        }
+        /* Le sprite démarre fermé, s'ouvre, puis le butin se dévoile :
+           l'attente reste courte (0,7 s) et un timer la termine toujours. */
+        const reveal = () => {
+          if (kicker) kicker.hidden = false;
+          if (valEl) valEl.hidden = false;
+          if (lootEl) lootEl.hidden = false;
+          chestBusy = false;
+        };
+        if (kicker) kicker.hidden = true;
+        if (valEl) valEl.hidden = true;
+        if (lootEl) lootEl.hidden = true;
+        modal.hidden = false;
+        playChestOpening(sprite, reveal);
+      } else {
+        chestBusy = false;
+        setShopMsg(isJackpot
+          ? `Jackpot ! Le coffre t'a rapporté ≈ ${fmt(approxValue)} 🪙.`
+          : `Coup de malchance... Le coffre t'a rapporté ${fmt(approxValue)} 🪙.`);
+      }
+    } catch (error) {
+      chestBusy = false;
+      console.warn('Coffre en bois : ouverture impossible.', error);
+      setShopMsg('Le coffre n\'a pas pu s\'ouvrir. Réessaie dans un instant.');
     }
   }
 
