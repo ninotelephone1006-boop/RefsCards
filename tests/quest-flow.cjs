@@ -1,6 +1,6 @@
 // Run with NODE_PATH pointing to a local jsdom installation: node tests/quest-flow.cjs
 // Vérifie le système de quêtes / succès / niveau / notifications :
-// - quests.js : 310 quêtes (dont des récompenses en PACKS, sans pièces), 28 succès, progression à vie (rétroactive), XP.
+// - quests.js : 460 quêtes (dont des récompenses en PACKS, sans pièces), 128 succès, progression à vie (rétroactive), XP.
 // - intégration : onglet Quêtes, une quête active par chaîne, réclamation libre, récompenses (pièces + XP), remplacement automatique, badges,
 //   succès qui se débloquent, panneau de notifications et persistance.
 const { JSDOM } = require('jsdom');
@@ -133,7 +133,7 @@ const freshSave = () => ({
 });
 
 (async () => {
-  /* ---------- 1. Données pures : 310 quêtes, 28 succès, XP, rétroactivité. ---------- */
+  /* ---------- 1. Données pures : 460 quêtes, 128 succès, XP, rétroactivité. ---------- */
   {
     const dom = new JSDOM('<!DOCTYPE html><body></body>', { url: 'https://refs-cards.test/', runScripts: 'outside-only' });
     const context = dom.getInternalVMContext();
@@ -146,10 +146,10 @@ const freshSave = () => ({
       total: Q.chainInfo(q).total
     }));
     allQuestIds = allQuestRecords.map((q) => q.id);
-    assert.equal(Q.QUESTS.length, 310, 'exactement 310 quêtes');
-    assert.equal(Q.ACHIEVEMENTS.length, 28, 'exactement 28 succès');
-    assert.equal(new Set(Q.QUESTS.map((q) => q.id)).size, 310, 'ids de quêtes uniques');
-    assert.equal(new Set(Q.ACHIEVEMENTS.map((a) => a.id)).size, 28, 'ids de succès uniques');
+    assert.equal(Q.QUESTS.length, 460, 'exactement 460 quêtes');
+    assert.equal(Q.ACHIEVEMENTS.length, 128, 'exactement 128 succès');
+    assert.equal(new Set(Q.QUESTS.map((q) => q.id)).size, 460, 'ids de quêtes uniques');
+    assert.equal(new Set(Q.ACHIEVEMENTS.map((a) => a.id)).size, 128, 'ids de succès uniques');
     assert.ok(Q.QUESTS.every((q) => q.title && q.desc && q.metric && q.target >= 1 && q.reward),
       'chaque quête a un titre, un objectif et une récompense');
     /* Chaque quête donne au moins quelque chose, et les récompenses sont
@@ -201,7 +201,7 @@ const freshSave = () => ({
     assert.equal(lvl(250).into, 150);
     assert.equal(lvl(300).level, 3);
     dom.window.close();
-    console.log('PASS données : 310 quêtes (dont récompenses en packs), 28 succès, progression rétroactive et niveaux cohérents');
+    console.log('PASS données : 460 quêtes (dont récompenses en packs), 128 succès, progression rétroactive et niveaux cohérents');
   }
 
   /* ---------- 2. Page Quêtes : onglet, quête active, verrouillage. ---------- */
@@ -216,9 +216,9 @@ const freshSave = () => ({
     doc.querySelector('[data-tab="quests"]').click();
     await wait(30);
     assert.equal(doc.getElementById('app').dataset.tab, 'quests');
-    assert.equal(doc.getElementById('quests-count').textContent, '0 / 310 terminées · 16 en cours');
+    assert.equal(doc.getElementById('quests-count').textContent, '0 / 460 terminées · 16 en cours');
     assert.equal(doc.getElementById('level-value').textContent, '1');
-    assert.equal(doc.getElementById('ach-count').textContent, '0 / 28');
+    assert.equal(doc.getElementById('ach-count').textContent, '0 / 128');
     const claim = doc.querySelector('.quest-claim');
     assert.ok(claim, 'bouton de réclamation présent');
     assert.equal(claim.disabled, true, 'quête 1 pas encore réclamable à 0 booster');
@@ -226,13 +226,13 @@ const freshSave = () => ({
     assert.equal(doc.querySelectorAll('.quest-done-row').length, 0, 'aucune quête terminée au départ');
     /* Une quête par chaîne, regroupées par catégorie : deux dans « Boosters ». */
     assert.equal(doc.querySelectorAll('.quest-card').length, 2, 'deux quêtes Boosters visibles');
-    /* Succès : 28 tuiles, toutes verrouillées. */
+    /* Succès : 128 tuiles, toutes verrouillées. */
     doc.querySelector('[data-quest-tab="achievements"]').click();
     await wait(20);
-    assert.equal(doc.querySelectorAll('.ach-tile').length, 28, '28 succès affichés');
+    assert.equal(doc.querySelectorAll('.ach-tile').length, 128, '128 succès affichés');
     assert.equal(doc.querySelectorAll('.ach-tile.is-unlocked').length, 0, 'aucun succès débloqué au départ');
     w.close();
-    console.log('PASS page Quêtes : quêtes par catégorie, 28 succès listés');
+    console.log('PASS page Quêtes : quêtes par catégorie, 128 succès listés');
   }
 
   /* ---------- 3. Réclamation : pièces, XP, niveau, remplacement automatique. ---------- */
@@ -252,6 +252,13 @@ const freshSave = () => ({
     assert.ok(hook.questState.notifications.some((n) => n.type === 'quest'), 'notification de quête créée');
     /* Succès « Premier déchir » débloqué automatiquement : +50 XP. */
     assert.ok(hook.questState.achievements.includes('a01'), 'succès a01 débloqué');
+    /* Animation de déblocage : la bannière « Succès débloqué ! » surgit avec
+       le titre du succès, puis se nettoie toute seule. */
+    const unlock = doc.querySelector('.ach-unlock');
+    assert.ok(unlock, 'animation de succès affichée au déblocage');
+    assert.match(unlock.textContent, /Succès débloqué/);
+    assert.match(unlock.textContent, /Premier déchir/);
+    assert.ok(unlock.querySelector('.ach-unlock-card'), 'bannière de célébration présente');
     /* Réclamation : +100 🪙 (quête), +50 XP (quête) puis +50 XP (succès a01)
        = 100 XP → niveau 2, puis +50 XP (succès a26). Le niveau ne crédite
        pas de pièces : le solde reste exact. */
@@ -259,7 +266,7 @@ const freshSave = () => ({
     await wait(60);
     assert.equal(hook.state.coins, 100, '100 pièces de quête, le niveau ne crédite pas');
     assert.equal(hook.questState.xp, 150, '50 (quête) + 50 (a01) + 50 (a26 niveau 2) = 150 XP');
-    assert.deepEqual(doc.getElementById('quests-count').textContent, '1 / 310 terminées · 16 en cours');
+    assert.deepEqual(doc.getElementById('quests-count').textContent, '1 / 460 terminées · 16 en cours');
     assert.equal(doc.querySelector('.quest-title').textContent, 'Booster offert', 'étape suivante de la chaîne Boosters');
     assert.equal(doc.querySelectorAll('.quest-done-row').length, 1, 'quête 1 dans les terminées');
     assert.equal(doc.querySelector('.quest-claim').disabled, true, 'étape suivante pas encore réclamable (1 booster sur 2)');
@@ -301,16 +308,18 @@ const freshSave = () => ({
     assert.ok(hook.questState.achievements.includes('a14'), 'succès « Sociable » (3 amis) rétroactif');
     doc.querySelector('[data-tab="quests"]').click();
     await wait(30);
-    assert.match(doc.getElementById('ach-count').textContent, /^(\d+) \/ 28$/);
+    assert.match(doc.getElementById('ach-count').textContent, /^(\d+) \/ 128$/);
     const unlocked = Number(doc.getElementById('ach-count').textContent.split(' ')[0]);
     assert.ok(unlocked >= 3, `au moins 3 succès rétroactifs, vu ${unlocked}`);
     assert.equal(doc.querySelectorAll('.ach-tile.is-unlocked').length, unlocked, 'tuiles débloquées accordées avec le compteur');
+    assert.equal(doc.querySelector('.ach-unlock'), null,
+      'aucune animation pour les succès repris silencieusement au chargement');
 
     /* Quête 1 « Ouvre ton premier booster » : 120 boosters déjà ouverts →
        récompense disponible tout de suite. */
     assert.equal(doc.querySelector('.quest-claim').disabled, false, 'quête 1 rétroactive : réclamable sans rien refaire');
     assert.ok(doc.querySelector('.quest-card').classList.contains('is-ready'), 'carte marquée « prête »');
-    assert.match(doc.getElementById('quests-count').textContent, /0 \/ 310 terminées · 16 en cours · récompense prête/);
+    assert.match(doc.getElementById('quests-count').textContent, /0 \/ 460 terminées · 16 en cours · récompense prête/);
     assert.equal(doc.getElementById('tab-badge-quests').hidden, false, 'badge de l’onglet allumé');
 
     /* Réclamation : +100 🪙, puis l'étape suivante (« 2 boosters », récompense
@@ -434,7 +443,7 @@ const freshSave = () => ({
     assert.equal(hook2.questState.baseline, undefined, 'aucun baseline à restaurer');
     second.doc.querySelector('[data-tab="quests"]').click();
     await wait(30);
-    assert.equal(second.doc.getElementById('quests-count').textContent, '1 / 310 terminées · 16 en cours', 'progression conservée');
+    assert.equal(second.doc.getElementById('quests-count').textContent, '1 / 460 terminées · 16 en cours', 'progression conservée');
     assert.equal(second.doc.querySelector('.quest-title').textContent, 'Booster offert', 'pas de retour en arrière');
     assert.ok(hook2.questState.notifications.length >= 1, 'notifications rechargées');
     second.w.close();
@@ -548,6 +557,23 @@ const freshSave = () => ({
     assert.ok(store.playerSaves.me.packStock.classic >= stockBefore + 1, 'packOffert persisté dans la sauvegarde');
     w.close();
     console.log('PASS récompenses en packs : inventaire crédité, pas de pièces, affichage et persistance');
+  }
+
+  /* Animation de succès : la bannière surgit au déblocage puis se nettoie
+     toute seule (aucun fantôme laissé à l'écran). */
+  {
+    const { w, doc } = await boot(freshSave());
+    const hook = w.__quest;
+    hook.setPackOpened(1);
+    hook.track();
+    await wait(40);
+    assert.ok(doc.querySelector('.ach-unlock'), 'bannière affichée au déblocage en jeu');
+    assert.equal(doc.querySelector('.ach-confetti-bit'), null,
+      'confettis coupés quand l’appareil demande moins d’animations');
+    await wait(3800);
+    assert.equal(doc.querySelector('.ach-unlock'), null, 'bannière nettoyée, aucun fantôme');
+    w.close();
+    console.log('PASS animation de succès : bannière affichée puis nettoyée');
   }
 
   console.log('PASS quest flow (quêtes, succès, niveaux, notifications)');
