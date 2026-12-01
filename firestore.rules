@@ -648,11 +648,14 @@ service cloud.firestore {
 
     // Jeux : pile ou face 1v1 entre amis. coinFlips/{id} porte le défi :
     // le créateur choisit sa mise et son côté (mise réservée à la création),
-    // l'ami qui relève choisit la sienne (mise réservée à l'acceptation) et
-    // le résultat fige le côté gagnant pile/face. Le gagnant récupère la
-    // somme des deux mises ; un défi annulé ou refusé rembourse son auteur.
-    // Comme pour coinGifts, chaque écriture ne modifie que la sauvegarde de
-    // son propre auteur, et les règles vérifient le débit / le crédit.
+    // l'ami qui relève choisit sa mise (mise réservée à l'acceptation) et
+    // prend OBLIGATOIREMENT le côté opposé au sien (fromChoice == 'face' →
+    // toChoice == 'pile') : la pièce ne désigne ainsi toujours un seul
+    // gagnant. Le résultat fige le côté gagnant pile/face. Le gagnant
+    // récupère la somme des deux mises ; un défi annulé ou refusé rembourse
+    // son auteur. Comme pour coinGifts, chaque écriture ne modifie que la
+    // sauvegarde de son propre auteur, et les règles vérifient le débit / le
+    // crédit.
     match /coinFlips/{flipId} {
       function signedIn() { return request.auth != null; }
       function beforeSave() { return get(/databases/$(database)/documents/playerSaves/$(request.auth.uid)).data; }
@@ -695,6 +698,9 @@ service cloud.firestore {
           && request.resource.data.toBet is int
           && request.resource.data.toBet >= 0 && request.resource.data.toBet <= 1000000000
           && request.resource.data.toChoice in ['pile', 'face']
+          // Côté imposé : l'opposé exact de celui du créateur, jamais le même.
+          && ((resource.data.fromChoice == 'pile' && request.resource.data.toChoice == 'face')
+            || (resource.data.fromChoice == 'face' && request.resource.data.toChoice == 'pile'))
           && request.resource.data.result in ['pile', 'face']
           && ((request.resource.data.result == resource.data.fromChoice && request.resource.data.winnerUid == resource.data.fromUid)
             || (request.resource.data.result != resource.data.fromChoice && request.resource.data.winnerUid == resource.data.toUid))

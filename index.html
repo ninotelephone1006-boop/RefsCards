@@ -52,7 +52,7 @@
        rechargement automatique). Indépendant de app.js : le bandeau
        fonctionne même si une ancienne version est restée en cache. -->
   <script src="version-check.js?v=2026.11.26-2" defer></script>
-  <script src="app.js?v=2026.11.30-5" defer></script>
+  <script src="app.js?v=2026.12.01-1" defer></script>
   <!-- Filet de sécurité : si les scripts locaux ne démarrent pas (ancienne
        version en cache, script bloqué, syntaxe invalide…), le clic sur
        « Se connecter avec Google » affiche une explication au lieu de rester
@@ -1022,7 +1022,7 @@
             <section class="market-block" aria-label="Pile ou face">
               <div class="block-head">
                 <h3>🪙 Pile ou face <span class="friends-count" id="flip-open-count" hidden>0</span></h3>
-                <p class="block-sub">Défie un ami en 1v1 : chacun choisit sa mise (la somme qu'il veut) et son côté. La pièce tourne — P pour pile, F pour face, en pixel art — et celui qui a choisi le côté qui tombe remporte la somme des deux mises.</p>
+                <p class="block-sub">Défie un ami en 1v1 : chacun choisit sa mise (la somme qu'il veut). Toi, le créateur, choisis ton côté ; ton ami, qui relève le défi, prend obligatoirement le côté opposé (tu as pris FACE, il joue PILE). La pièce tourne — P pour pile, F pour face, en pixel art — et celui qui a le côté qui tombe remporte la somme des deux mises.</p>
               </div>
               <form id="flip-create-form" class="market-form flip-form">
                 <label for="flip-friend">Défier un ami</label>
@@ -1040,7 +1040,7 @@
 
               <h4 class="market-sub">📨 Défis reçus <span class="friends-count" id="flip-received-count" hidden>0</span></h4>
               <div id="flip-received" class="trades-list"></div>
-              <p class="online-empty" id="flip-received-empty">Aucun défi reçu pour l'instant. Quand un ami te défie, sa mise s'affiche ici : relève le défi avec ta propre mise et ton côté.</p>
+              <p class="online-empty" id="flip-received-empty">Aucun défi reçu pour l'instant. Quand un ami te défie, sa mise et son côté s'affichent ici : relève le défi avec ta propre mise, sur le côté opposé au sien.</p>
 
               <h4 class="market-sub">📤 Défis envoyés <span class="friends-count" id="flip-sent-count" hidden>0</span></h4>
               <div id="flip-sent" class="trades-list"></div>
