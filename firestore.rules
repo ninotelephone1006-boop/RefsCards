@@ -58,9 +58,9 @@ service cloud.firestore {
     // compte en cours d'inscription). Pour changer la durée, modifie
     // uniquement le `duration.value()` ci-dessous.
     function transferUnlocked() {
+      let save = get(/databases/$(database)/documents/playerSaves/$(request.auth.uid));
       return request.auth != null
-        && (get(/databases/$(database)/documents/playerSaves/$(request.auth.uid)).data.get('createdAt', request.time)
-              + duration.value(48, 'h')) <= request.time;
+        && (!('createdAt' in save.data) || save.data.createdAt + duration.value(48, 'h') <= request.time);
     }
 
     // Sauvegarde privée du joueur : pièces, collection, liste d'amis, compteurs,

@@ -213,8 +213,10 @@ function checkRulesSource() {
   assert.match(rules, /function transferUnlocked\(\)/,
     'les règles doivent définir le verrou des transferts');
   const lock = rules.slice(rules.indexOf('function transferUnlocked()'), rules.indexOf('match /coinGifts/'));
-  assert.match(lock, /documents\/playerSaves\/\$\(request\.auth\.uid\)[\s\S]*?\.data\.get\('createdAt', request\.time\)/,
+  assert.match(lock, /documents\/playerSaves\/\$\(request\.auth\.uid\)[\s\S]*?'createdAt' in save\.data/,
     'le verrou lit le sceau de la sauvegarde');
+  assert.match(lock, /!\('createdAt' in save\.data\) \|\| save\.data\.createdAt \+ duration\.value\(48, 'h'\) <= request\.time/,
+    'sans sceau (ancien joueur), le compte n’est jamais bloqué ; avec sceau, le verrou dure 48 h');
   assert.match(lock, /duration\.value\(48, 'h'\)/, 'le verrou dure 48 h');
   assert.match(lock, /<= request\.time/, 'la comparaison utilise l’horloge du serveur');
 
