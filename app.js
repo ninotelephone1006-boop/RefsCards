@@ -10102,6 +10102,14 @@
   const flipHistory = $('flip-history');
 
   const FLIP_LABELS = { pile: 'PILE', face: 'FACE' };
+  /* Règle du défi : les deux joueurs ne peuvent pas choisir le même côté.
+     Celui qui relève prend obligatoirement l'opposé du côté du créateur
+     (le créateur a pris FACE → je joue PILE), sinon la pièce ne désigne
+     jamais un seul gagnant. Appliquée par l'interface, par la transaction
+     et par firestore.rules (toChoice != fromChoice). */
+  function flipOpposite(side) {
+    return side === 'face' ? 'pile' : 'face';
+  }
   const FLIP_MESSAGES = {
     create: 'Défi envoyé ! Ta mise est réservée en attendant que ton ami relève le défi.',
     accept: 'Défi relevé ! La pièce tourne…',
@@ -10280,9 +10288,12 @@
           if (!data || data.status !== 'pending' || data.toUid !== uid) throw new Error('Ce défi n’est plus disponible.');
           if (coins < value.amount) throw new Error('Tu n’as pas assez de pièces.');
           nextCoins -= value.amount;
+          /* Côté imposé : l'opposé de celui du créateur, quoi qu'ait envoyé
+             le formulaire (les règles Firestore refusent tout autre côté). */
+          const toChoice = flipOpposite(data.fromChoice);
           const resultSide = Math.random() < 0.5 ? 'pile' : 'face';
           const winnerUid = resultSide === data.fromChoice ? data.fromUid : uid;
-          gamePatch = { toBet: value.amount, toChoice: value.choice, result: resultSide, winnerUid, status: 'finished' };
+          gamePatch = { toBet: value.amount, toChoice, result: resultSide, winnerUid, status: 'finished' };
         } else if (action === 'cancel') {
           gameRef = db.collection('coinFlips').doc(game.id);
           const snap = await tx.get(gameRef);
@@ -10335,8 +10346,9 @@
     }
   }
 
-  async function acceptFlip(game, amount, choice) {
-    const result = await flipTransaction('accept', game, { amount, choice });
+  async function acceptFlip(game, amount) {
+    /* Le côté n'est pas choisi : c'est l'opposé de celui du créateur. */
+    const result = await flipTransaction('accept', game, { amount, choice: flipOpposite(game.fromChoice) });
     if (!result || !result.gamePatch) return;
     flipAnimated.add(result.gameId);
     playFlipAnimation({ ...game, ...result.gamePatch, id: result.gameId });
@@ -10357,8 +10369,12 @@
         withCreatorBadge(el('strong', 'flip-row-pseudo', `${flipPseudo(game.fromUid)} te défie`), friendProfiles.get(game.fromUid)),
         el('span', 'flip-bet-pill', `Mise adverse : ${fmt(amount)} 🪙`)
       );
+      head.append(el('span', 'flip-bet-pill', `Son côté : ${FLIP_LABELS[game.fromChoice] || '—'}`));
       row.append(head);
-      row.append(el('p', 'flip-row-sub', `Sa mise est déjà réservée. Choisis ta mise et ton côté : le gagnant remporte la somme des deux mises.`));
+      const mySide = flipOpposite(game.fromChoice);
+      row.append(el('p', 'flip-row-sub',
+        `Sa mise est déjà réservée. ${flipPseudo(game.fromUid)} a pris ${FLIP_LABELS[game.fromChoice] || '—'} : ` +
+        `tu relèves obligatoirement sur ${FLIP_LABELS[mySide]}. Choisis ta mise : le gagnant remporte la somme des deux mises.`));
       const form = el('div', 'flip-accept-row');
       const input = el('input', 'flip-accept-input');
       input.type = 'number';
@@ -10369,25 +10385,24 @@
       input.value = String(amount);
       input.setAttribute('aria-label', 'Ta mise en pièces');
       form.append(el('span', 'flip-row-sub', 'Ta mise :'), input);
-      ['pile', 'face'].forEach((choice) => {
-        const btn = el('button', 'flip-side flip-side-mini');
-        btn.type = 'button';
-        const icon = el('span', 'flip-side-icon');
-        icon.innerHTML = flipFaceSvg(choice);
-        btn.append(icon, el('span', '', FLIP_LABELS[choice]));
-        btn.setAttribute('aria-label', `Relever le défi sur ${FLIP_LABELS[choice]}`);
-        on(btn, 'click', () => {
-          let bet = 0;
-          try { bet = marketNumber(input, 0); } catch (error) { flipInfo(error.message); return; }
-          askConfirm({
-            title: 'Relever ce défi ?',
-            message: `${flipPseudo(game.fromUid)} parie ${fmt(amount)} 🪙. Tu paries ${fmt(bet)} 🪙 sur ${FLIP_LABELS[choice]} et la pièce tourne : le gagnant remporte ${fmt(amount + bet)} 🪙.`,
-            confirmLabel: 'Relever',
-            onConfirm: () => acceptFlip(game, bet, choice)
-          });
+      /* Un seul bouton, sur le côté imposé (l'opposé du créateur). */
+      const btn = el('button', 'flip-side flip-side-mini is-active');
+      btn.type = 'button';
+      const icon = el('span', 'flip-side-icon');
+      icon.innerHTML = flipFaceSvg(mySide);
+      btn.append(icon, el('span', '', `Relever sur ${FLIP_LABELS[mySide]}`));
+      btn.setAttribute('aria-label', `Relever le défi sur ${FLIP_LABELS[mySide]} (côté opposé à ${FLIP_LABELS[game.fromChoice] || '—'})`);
+      on(btn, 'click', () => {
+        let bet = 0;
+        try { bet = marketNumber(input, 0); } catch (error) { flipInfo(error.message); return; }
+        askConfirm({
+          title: 'Relever ce défi ?',
+          message: `${flipPseudo(game.fromUid)} parie ${fmt(amount)} 🪙 sur ${FLIP_LABELS[game.fromChoice] || '—'}. Tu paries ${fmt(bet)} 🪙 sur ${FLIP_LABELS[mySide]} (côté imposé) et la pièce tourne : le gagnant remporte ${fmt(amount + bet)} 🪙.`,
+          confirmLabel: 'Relever',
+          onConfirm: () => acceptFlip(game, bet)
         });
-        form.append(btn);
       });
+      form.append(btn);
       const decline = el('button', 'mini-btn danger', 'Refuser');
       decline.type = 'button';
       on(decline, 'click', () => flipTransaction('decline', game));
@@ -12290,7 +12305,7 @@
     fresh.forEach((game) => {
       const pot = flipPot(game);
       if (game.status === 'pending' && game.toUid === me) {
-        notifyKind('games', 'Défi pile ou face reçu', `${flipPseudo(game.fromUid)} parie ${fmt(game.amount || 0)} 🪙 : à toi de relever le défi.`, { tag: game.id });
+        notifyKind('games', 'Défi pile ou face reçu', `${flipPseudo(game.fromUid)} parie ${fmt(game.amount || 0)} 🪙 sur ${FLIP_LABELS[game.fromChoice] || 'PILE'} : relève le défi sur ${FLIP_LABELS[flipOpposite(game.fromChoice)]}.`, { tag: game.id });
       } else if (game.status === 'finished' && game.toUid === me && game.winnerUid) {
         notifyKind('games', game.winnerUid === me ? 'Défi gagné !' : 'Défi perdu',
           game.winnerUid === me
