@@ -9,7 +9,7 @@
   <!-- Version du site : relue par version-check.js. Incrémente-la à chaque
        déploiement (avec les ?v= des fichiers modifiés) : un onglet déjà
        ouvert comparera sa version à celle-ci et proposera de recharger. -->
-  <meta name="app-version" content="2026.12.01-3">
+  <meta name="app-version" content="2026.12.01-4">
   <!-- Logo du jeu (RF doré) : icône de l'onglet, de l'écran d'accueil iPhone /
        Android (PWA) et de la fenêtre autonome. Les fichiers sont dans
        assets/icons/ ; manifest.webmanifest décrit l'installation. -->
@@ -25,7 +25,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=2026.12.01-3">
+  <link rel="stylesheet" href="styles.css?v=2026.12.01-4">
   <link rel="stylesheet" href="pixel-theme.css?v=2026.11.28-8">
   <!-- Les SDK Firebase « compat » sont des scripts classiques (UMD) : ils
        exposent l'objet global `firebase` utilisé par app.js. -->
@@ -52,7 +52,7 @@
        rechargement automatique). Indépendant de app.js : le bandeau
        fonctionne même si une ancienne version est restée en cache. -->
   <script src="version-check.js?v=2026.11.26-2" defer></script>
-  <script src="app.js?v=2026.12.01-3" defer></script>
+  <script src="app.js?v=2026.12.01-4" defer></script>
   <!-- Filet de sécurité : si les scripts locaux ne démarrent pas (ancienne
        version en cache, script bloqué, syntaxe invalide…), le clic sur
        « Se connecter avec Google » affiche une explication au lieu de rester
@@ -419,20 +419,6 @@
                   </span>
                 </div>
                 <button class="shop-buy shop-buy-ultra" id="buy-ultra" type="button">ACHETER · 2 200 🪙</button>
-              </div>
-            </article>
-
-            <article class="shop-card shop-card-chest" data-chest="wood">
-              <span class="shop-badge shop-badge-chest" aria-hidden="true">QUITTE OU TRIPLE</span>
-              <div class="shop-img-wrap chest-img-wrap">
-                <div class="chest-sprite" role="img" aria-label="Coffre en bois"></div>
-                <span class="chest-sprite-fallback" aria-hidden="true">🧰</span>
-              </div>
-              <div class="shop-info">
-                <h3>Coffre en bois</h3>
-                <p class="shop-desc">1 chance sur 2 : soit un butin nul (≤ 300 🪙), soit le triple (≈ 3 000 🪙) avec cartes, packs, pièces, chapeaux ou cadres !</p>
-                <p class="shop-odds">Quitte ou Triple · 50 % Jackpot</p>
-                <button class="shop-buy shop-buy-chest" id="buy-chest-wood" type="button">OUVRIR · 1 000 🪙</button>
               </div>
             </article>
           </div>
@@ -1634,22 +1620,6 @@
         <span>Compte</span>
       </button>
     </nav>
-
-    <div class="chest-modal" id="chest-modal" role="dialog" aria-modal="true" aria-labelledby="chest-modal-title" hidden>
-      <div class="chest-modal-backdrop" id="chest-modal-backdrop"></div>
-      <div class="chest-modal-card">
-        <button class="chest-modal-close" id="chest-modal-close" type="button" aria-label="Fermer">✕</button>
-        <div class="chest-modal-sprite-wrap">
-          <div class="chest-sprite" id="chest-modal-sprite" aria-hidden="true"></div>
-          <span class="chest-sprite-fallback" aria-hidden="true">🧰</span>
-        </div>
-        <p class="chest-modal-kicker" id="chest-modal-kicker">OUVERTURE DU COFFRE...</p>
-        <h3 class="chest-modal-title" id="chest-modal-title">Coffre en bois</h3>
-        <p class="chest-modal-value" id="chest-modal-value"></p>
-        <ul class="chest-modal-loot" id="chest-modal-loot"></ul>
-        <button class="shop-buy chest-modal-ok" id="chest-modal-ok" type="button">CONTINUER</button>
-      </div>
-    </div>
 
     <div class="toast" id="toast" role="status" aria-live="polite" inert></div>
 
