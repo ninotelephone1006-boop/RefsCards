@@ -147,6 +147,25 @@
   const DECO_TYPES = Object.keys(DECO_IMAGES);
   function isDecoType(id) { return DECO_TYPES.indexOf(id) >= 0; }
 
+  const FRAME_PRICES = {
+    'frame-fire': 1800,
+    'frame-cyber': 2000,
+    'frame-rainbow': 2200,
+    'frame-galaxy': 2500,
+    'frame-gold': 3000
+  };
+  const FRAME_LABELS = {
+    'frame-fire': 'Cadre Flamme',
+    'frame-cyber': 'Cadre Néon Cyber',
+    'frame-rainbow': 'Cadre Prisme RGB',
+    'frame-galaxy': 'Cadre Galaxie',
+    'frame-gold': 'Cadre Or Royal'
+  };
+  const FRAME_TYPES = Object.keys(FRAME_PRICES);
+  function isFrameType(id) { return FRAME_TYPES.indexOf(id) >= 0; }
+
+  const CHEST_WOOD_PRICE = 1000;
+
   /* ------------------------------------------- photo de profil par défaut
      Un joueur sans photo (aucune image choisie, ou photo Google « initiale »
      — souvent un simple rond bleu avec une lettre) affiche l'image de base du
@@ -574,6 +593,25 @@
     return img;
   };
 
+  const frameIdFor = (data) => {
+    const id = data && typeof data === 'object' ? data.frame : state.frameEquipped;
+    return isFrameType(id) ? id : '';
+  };
+
+  const applyFrameClasses = (slot, data) => {
+    if (!slot || !slot.classList) return false;
+    const fid = frameIdFor(data);
+    FRAME_TYPES.forEach((t) => {
+      if (t !== fid) slot.classList.remove(t);
+    });
+    if (fid) {
+      slot.classList.add('has-profile-frame', fid);
+      return true;
+    }
+    slot.classList.remove('has-profile-frame');
+    return false;
+  };
+
   /* Applique le décor sur une image d'avatar existante (HUD, photo de
      profil du compte, fiche d'un ami). Le socle (`.avatar-deco-slot` dédié
      dans index.html, sinon le parent de l'image) devient `position:
@@ -586,7 +624,8 @@
     if (!slot) return;
     const existing = slot.querySelector(':scope > .avatar-deco');
     const layer = decoLayer(data);
-    slot.classList.toggle('avatar-deco-slot', Boolean(layer));
+    const hasFrame = applyFrameClasses(slot, data);
+    slot.classList.toggle('avatar-deco-slot', Boolean(layer || hasFrame));
     if (!layer) {
       if (existing) existing.remove();
       return;
@@ -612,6 +651,7 @@
   const avatarWithDeco = (img, data) => {
     const wrap = el('span', 'avatar-deco-slot');
     wrap.append(img);
+    applyFrameClasses(wrap, data);
     const layer = decoLayer(data);
     if (layer) wrap.append(layer);
     return wrap;
@@ -815,6 +855,8 @@
     /* Décorations possédées + décor équipé au-dessus de la photo de profil. */
     decoOwned: [],
     decoEquipped: '',
+    frameOwned: [],
+    frameEquipped: '',
     decoReleaseClaimed: false,
     streakDate: '',
     streak: 0,
@@ -1793,6 +1835,31 @@
         toggle.disabled = false;
       }
     });
+
+    FRAME_TYPES.forEach((id) => {
+      const card = document.querySelector(`.frame-card[data-frame="${id}"]`);
+      const toggle = $(`frame-toggle-${id}`);
+      const stock = $(`frame-stock-${id}`);
+      const owned = (state.frameOwned || []).indexOf(id) >= 0;
+      const equipped = state.frameEquipped === id;
+      const price = FRAME_PRICES[id] || 2000;
+      if (card) card.hidden = false;
+      if (stock) stock.textContent = owned ? (equipped ? 'Équipé ✓' : 'Possédé — non équipé') : 'Non possédé';
+      if (toggle) {
+        toggle.classList.toggle('is-owned', owned && !equipped);
+        toggle.classList.toggle('is-equipped', equipped);
+        toggle.textContent = owned
+          ? (equipped ? 'ÉQUIPÉ ✓ · CLIQUER POUR RETIRER' : 'ÉQUIPER')
+          : `ACHETER · ${fmt(price)} 🪙`;
+        toggle.disabled = false;
+      }
+    });
+
+    const buyChestWood = $('buy-chest-wood');
+    if (buyChestWood) {
+      buyChestWood.textContent = `OUVRIR · ${fmt(CHEST_WOOD_PRICE)} 🪙`;
+      buyChestWood.disabled = state.coins < CHEST_WOOD_PRICE;
+    }
 
     const updateBuy = (type, qtyEl, btn) => {
       const qty = clamp(shopQty[type] || 1, 1, MAX_QTY);
@@ -5320,6 +5387,10 @@
       .filter((id) => typeof id === 'string' && isDecoType(id));
     state.decoEquipped = (typeof (d && d.decoEquipped) === 'string' && isDecoType(d.decoEquipped)
       && state.decoOwned.indexOf(d.decoEquipped) >= 0) ? d.decoEquipped : '';
+    state.frameOwned = (Array.isArray(d && d.frameOwned) ? d.frameOwned : [])
+      .filter((id) => typeof id === 'string' && isFrameType(id));
+    state.frameEquipped = (typeof (d && d.frameEquipped) === 'string' && isFrameType(d.frameEquipped)
+      && state.frameOwned.indexOf(d.frameEquipped) >= 0) ? d.frameEquipped : '';
     state.decoReleaseClaimed = Boolean(d && d.decoReleaseClaimed);
     if (state.firstPack) {
       state.packStock.classic += 1;
@@ -5414,6 +5485,8 @@
         packStock: cloudPackStock(state.packStock, cloudHasUltra, cloudHasDouble),
         decoOwned: (state.decoOwned || []).filter((id) => isDecoType(id)).slice(0, 50),
         decoEquipped: isDecoType(state.decoEquipped) ? state.decoEquipped : '',
+        frameOwned: (state.frameOwned || []).filter((id) => isFrameType(id)).slice(0, 50),
+        frameEquipped: isFrameType(state.frameEquipped) ? state.frameEquipped : '',
         decoReleaseClaimed: Boolean(state.decoReleaseClaimed),
         streakDate: String(state.streakDate || '').slice(0, 10),
         streak: clamp(Math.floor(Number(state.streak) || 0), 0, 999),
@@ -5674,6 +5747,8 @@
     state.packStock = emptyPackStock();
     state.decoOwned = [];
     state.decoEquipped = '';
+    state.frameOwned = [];
+    state.frameEquipped = '';
     state.decoReleaseClaimed = false;
     state.streakDate = '';
     state.streak = 0;
@@ -6173,6 +6248,162 @@
   on($('buy-doubleRare'), 'click', () => buyPacks('doubleRare'));
   on($('open-doubleRare'), 'click', () => openFromInventory('doubleRare'));
   on(buyUltra, 'click', () => buyPacks('ultra'));
+  on($('buy-chest-wood'), 'click', () => openWoodChest());
+
+  function toggleFrame(id) {
+    if (!isFrameType(id)) return;
+    if ((state.frameOwned || []).indexOf(id) < 0) {
+      const price = FRAME_PRICES[id] || 2000;
+      if (state.coins < price) {
+        SFX.snap();
+        setShopMsg(`Il te manque ${fmt(price - state.coins)} 🪙 pour acheter ce cadre.`);
+        return;
+      }
+      state.coins -= price;
+      state.frameOwned = (state.frameOwned || []).concat([id]);
+      state.frameEquipped = id;
+      SFX.chaChing();
+      setShopMsg('Cadre animé acheté et équipé ! Il brille autour de ta photo partout dans le jeu.');
+      updateCoins();
+      save();
+      renderAccount();
+      renderOnline();
+      renderShop();
+      saveProfileSoon();
+      return;
+    }
+    SFX.tick();
+    state.frameEquipped = state.frameEquipped === id ? '' : id;
+    setShopMsg(state.frameEquipped
+      ? 'Cadre animé équipé autour de ta photo.'
+      : 'Cadre animé retiré de ta photo.');
+    save();
+    renderAccount();
+    renderOnline();
+    renderShop();
+    saveProfileSoon();
+  }
+
+  FRAME_TYPES.forEach((id) => {
+    on($(`frame-toggle-${id}`), 'click', () => toggleFrame(id));
+  });
+
+  function closeChestModal() {
+    const modal = $('chest-modal');
+    if (modal) modal.hidden = true;
+  }
+  on($('chest-modal-close'), 'click', closeChestModal);
+  on($('chest-modal-ok'), 'click', closeChestModal);
+  on($('chest-modal-backdrop'), 'click', closeChestModal);
+
+  function openWoodChest() {
+    if (state.coins < CHEST_WOOD_PRICE) {
+      SFX.snap();
+      setShopMsg(`Il te manque ${fmt(CHEST_WOOD_PRICE - state.coins)} 🪙 pour ouvrir le Coffre en bois.`);
+      return;
+    }
+    state.coins -= CHEST_WOOD_PRICE;
+    const isJackpot = Math.random() < 0.5;
+    const loot = [];
+    let approxValue = 0;
+
+    if (!isJackpot) {
+      // Mauvais tirage : max 300 pièces au total
+      const coinRoll = 50 + Math.floor(Math.random() * 151); // 50..200
+      state.coins += coinRoll;
+      approxValue += coinRoll;
+      loot.push(`+${fmt(coinRoll)} 🪙`);
+
+      const pool = (typeof CARDS !== 'undefined' ? CARDS : []).filter((c) => c && (c.rarity === 'common' || c.rarity === 'uncommon'));
+      if (pool.length) {
+        const card = pool[Math.floor(Math.random() * pool.length)];
+        if (typeof addCard === 'function') addCard(card.id, 'normal');
+        const val = Math.min(100, (typeof cardSellValue === 'function' ? cardSellValue(card.id) : 50));
+        approxValue += val;
+        loot.push(`🃏 ${card.name} (${card.rarity})`);
+      }
+      approxValue = Math.min(300, approxValue);
+      SFX.snap();
+    } else {
+      // Jackpot (~3 000 pièces) : plein de trucs possibles dans le jeu
+      const bonusCoins = 500 + Math.floor(Math.random() * 401); // 500..900
+      state.coins += bonusCoins;
+      approxValue += bonusCoins;
+      loot.push(`+${fmt(bonusCoins)} 🪙`);
+
+      // Chance d'obtenir un chapeau non possédé
+      const unownedHats = DECO_TYPES.filter((id) => (state.decoOwned || []).indexOf(id) < 0);
+      if (unownedHats.length && Math.random() < 0.65) {
+        const hat = unownedHats[Math.floor(Math.random() * unownedHats.length)];
+        state.decoOwned = (state.decoOwned || []).concat([hat]);
+        approxValue += DECO_PRICES[hat] || 1500;
+        loot.push(`🎩 Chapeau : ${DECO_LABELS[hat] || hat}`);
+      } else {
+        // Sinon un cadre animé non possédé ou des packs
+        const unownedFrames = FRAME_TYPES.filter((id) => (state.frameOwned || []).indexOf(id) < 0);
+        if (unownedFrames.length && Math.random() < 0.6) {
+          const frame = unownedFrames[Math.floor(Math.random() * unownedFrames.length)];
+          state.frameOwned = (state.frameOwned || []).concat([frame]);
+          approxValue += 1500;
+          loot.push(`✨ Cadre : ${FRAME_LABELS[frame] || frame}`);
+        }
+      }
+
+      // 1 à 2 boosters aléatoires
+      const packChoices = ['classic', 'rare', 'legend', 'video'];
+      const packType = packChoices[Math.floor(Math.random() * packChoices.length)];
+      const packNames = { classic: 'Pack Classique', rare: 'Pack Rare', legend: 'Pack Légende', video: 'Pack Vidéo' };
+      state.packStock[packType] = (state.packStock[packType] || 0) + 1;
+      approxValue += 600;
+      loot.push(`📦 1× ${packNames[packType] || packType}`);
+
+      // 3 cartes aléatoires (plutôt rares)
+      const allCards = (typeof CARDS !== 'undefined' ? CARDS : []);
+      const goodCards = allCards.filter((c) => c && c.rarity !== 'common');
+      const cardPool = goodCards.length ? goodCards : allCards;
+      for (let i = 0; i < 3 && cardPool.length; i += 1) {
+        const card = cardPool[Math.floor(Math.random() * cardPool.length)];
+        if (typeof addCard === 'function') addCard(card.id, 'normal');
+        loot.push(`🃏 ${card.name} (${card.rarity})`);
+        approxValue += 250;
+      }
+
+      state.xp = (state.xp || 0) + 150;
+      loot.push('⚡ +150 XP');
+      SFX.chaChing();
+    }
+
+    updateCoins();
+    save();
+    renderShop();
+    renderInventory();
+    renderAccount();
+    saveProfileSoon();
+
+    const modal = $('chest-modal');
+    const sprite = $('chest-modal-sprite');
+    const kicker = $('chest-modal-kicker');
+    const title = $('chest-modal-title');
+    const valEl = $('chest-modal-value');
+    const lootEl = $('chest-modal-loot');
+    if (modal && kicker && title && valEl && lootEl) {
+      if (sprite) {
+        sprite.classList.remove('is-opening');
+        void sprite.offsetWidth;
+        sprite.classList.add('is-opening');
+      }
+      kicker.textContent = isJackpot ? '✦ JACKPOT ! ✦' : '💀 COUP DE MALCHANCE...';
+      title.textContent = isJackpot ? 'Le coffre déborde de butin !' : 'Presque vide...';
+      valEl.textContent = `Valeur estimée : ≈ ${fmt(approxValue)} 🪙`;
+      lootEl.innerHTML = '';
+      loot.forEach((item) => {
+        const li = document.createElement('li');
+        li.textContent = item;
+        lootEl.appendChild(li);
+      });
+      modal.hidden = false;
+    }
+  }
 
   /* Déco : acheter si non possédé, sinon équiper / retirer un décor possédé.
      Le décor équipé s'affiche immédiatement partout (HUD, Compte, listes) et
@@ -7014,6 +7245,7 @@
            photo partout où les autres joueurs te voient (amis, marché
            global, classements) — pas seulement sur ton onglet Compte. */
         deco: isDecoType(state.decoEquipped) ? state.decoEquipped : '',
+        frame: isFrameType(state.frameEquipped) ? state.frameEquipped : '',
         friendCode: profile.friendCode,
         coins: stats.coins,
         packsOpened: Math.max(0, Math.floor(Number(state.packsOpened) || 0)),

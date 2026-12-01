@@ -5794,3 +5794,155 @@ h2 .creator-badge,h3 .creator-badge{vertical-align:-.1em}
 .admin-card-form textarea{resize:vertical}
 .admin-card-create-msg{min-height:16px;margin:10px 0 0;color:#86efac;font-size:12px}
 .admin-card-create-msg:empty{display:none}
+
+/* ======================== CADRES DE PROFIL ANIMÉS ======================== */
+.frames-head{margin-top:28px}
+.frame-preview-wrap{display:flex;align-items:center;justify-content:center;padding:18px 0}
+.frame-preview-avatar{width:76px;height:76px;border-radius:50%;object-fit:cover;display:block}
+
+.avatar-deco-slot.has-profile-frame{
+  position:relative;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  border-radius:50%;
+  padding:3px;
+}
+.avatar-deco-slot.has-profile-frame::before{
+  content:"";
+  position:absolute;
+  inset:-3px;
+  border-radius:50%;
+  z-index:0;
+  pointer-events:none;
+}
+.avatar-deco-slot.has-profile-frame > img:not(.avatar-deco){
+  position:relative;
+  z-index:1;
+  border-radius:50%;
+}
+.avatar-deco-slot.has-profile-frame > .avatar-deco{
+  z-index:2;
+}
+
+@keyframes frame-spin{
+  to{transform:rotate(360deg)}
+}
+@keyframes frame-pulse{
+  0%,100%{transform:scale(1);filter:brightness(1)}
+  50%{transform:scale(1.05);filter:brightness(1.25)}
+}
+
+.avatar-deco-slot.frame-fire::before{
+  background:conic-gradient(from 0deg,#ff4500,#ffae00,#ff2a00,#ffd000,#ff4500);
+  box-shadow:0 0 14px #ff5500aa,0 0 24px #ffae0066;
+  animation:frame-spin 2.4s linear infinite,frame-pulse 1.4s ease-in-out infinite;
+}
+.avatar-deco-slot.frame-cyber::before{
+  background:conic-gradient(from 0deg,#00f0ff,#ff00d4,#00f0ff,#7b2cbf,#00f0ff);
+  box-shadow:0 0 14px #00f0ffaa,0 0 22px #ff00d477;
+  animation:frame-spin 2s linear infinite;
+}
+.avatar-deco-slot.frame-rainbow::before{
+  background:conic-gradient(from 0deg,#ff3b30,#ff9500,#ffcc00,#34c759,#00c7be,#007aff,#af52de,#ff3b30);
+  box-shadow:0 0 14px #ffffff55;
+  animation:frame-spin 3s linear infinite;
+}
+.avatar-deco-slot.frame-galaxy::before{
+  background:conic-gradient(from 0deg,#4c1d95,#9333ea,#3b82f6,#f59e0b,#4c1d95);
+  box-shadow:0 0 16px #9333eaaa,0 0 26px #3b82f666;
+  animation:frame-spin 4s linear infinite;
+}
+.avatar-deco-slot.frame-gold::before{
+  background:conic-gradient(from 0deg,#b45309,#fde047,#f59e0b,#fef08a,#b45309);
+  box-shadow:0 0 16px #facc15aa,0 0 28px #f59e0b77;
+  animation:frame-spin 3.2s linear infinite,frame-pulse 1.8s ease-in-out infinite;
+}
+
+/* ======================== COFFRE EN BOIS (SPRITE) ======================== */
+.shop-card-chest{border-color:#d9770655}
+.shop-badge-chest{background:linear-gradient(135deg,#b45309,#f59e0b);color:#140f08}
+.shop-buy-chest{background:linear-gradient(135deg,#d97706,#f59e0b);color:#1a1105}
+.chest-sprite{
+  width:96px;
+  height:64px;
+  margin:14px auto;
+  background-image:url('assets/chests-sheet.png');
+  background-size:500% 800%;
+  background-repeat:no-repeat;
+  image-rendering:pixelated;
+}
+.chest-sprite-wood{
+  background-position:0% 0%;
+}
+@keyframes chest-wood-open{
+  0%{background-position:0% 14.2857%}
+  25%{background-position:25% 14.2857%}
+  50%{background-position:50% 14.2857%}
+  75%{background-position:75% 14.2857%}
+  100%{background-position:100% 14.2857%}
+}
+.chest-sprite-wood.is-opening{
+  animation:chest-wood-open 0.7s steps(1) forwards;
+}
+
+.chest-modal{
+  position:fixed;
+  inset:0;
+  z-index:9999;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  padding:16px;
+}
+.chest-modal[hidden]{display:none}
+.chest-modal-backdrop{
+  position:absolute;
+  inset:0;
+  background:#090711cc;
+  backdrop-filter:blur(6px);
+}
+.chest-modal-card{
+  position:relative;
+  z-index:1;
+  width:min(400px,100%);
+  background:#171226;
+  border:1px solid #f59e0b66;
+  border-radius:18px;
+  padding:22px 20px;
+  text-align:center;
+  box-shadow:0 20px 50px #00000099;
+}
+.chest-modal-close{
+  position:absolute;
+  top:10px;
+  right:12px;
+  background:transparent;
+  border:0;
+  color:#a79fbd;
+  font-size:18px;
+  cursor:pointer;
+}
+.chest-modal-kicker{margin:4px 0;font-size:12px;font-weight:800;letter-spacing:.08em;color:#fbbf24}
+.chest-modal-title{margin:4px 0 6px;font:800 20px 'Space Grotesk',sans-serif;color:#fff}
+.chest-modal-value{margin:0 0 12px;font-size:13px;color:#d6cdec}
+.chest-modal-loot{
+  list-style:none;
+  margin:0 0 16px;
+  padding:10px 12px;
+  background:#100d1b;
+  border-radius:12px;
+  text-align:left;
+  display:grid;
+  gap:6px;
+  font-size:13px;
+  color:#f8f5ff;
+}
+.chest-modal-ok{width:100%}
+
+@media (prefers-reduced-motion:reduce){
+  .avatar-deco-slot.has-profile-frame::before,
+  .chest-sprite-wood.is-opening{
+    animation:none !important;
+  }
+}

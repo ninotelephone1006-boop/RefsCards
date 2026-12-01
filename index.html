@@ -421,6 +421,19 @@
                 <button class="shop-buy shop-buy-ultra" id="buy-ultra" type="button">ACHETER · 2 200 🪙</button>
               </div>
             </article>
+
+            <article class="shop-card shop-card-chest" data-chest="wood">
+              <span class="shop-badge shop-badge-chest" aria-hidden="true">50 / 50 · QUitte ou Triple</span>
+              <div class="shop-img-wrap">
+                <div class="chest-sprite chest-sprite-wood" aria-label="Coffre en bois"></div>
+              </div>
+              <div class="shop-info">
+                <h3>Coffre en bois</h3>
+                <p class="shop-desc">1 chance sur 2 : soit un butin nul (≤ 300 🪙), soit le triple (≈ 3 000 🪙) avec cartes, packs, pièces, chapeaux ou cadres !</p>
+                <p class="shop-odds">Quitte ou Triple · 50 % Jackpot</p>
+                <button class="shop-buy shop-buy-chest" id="buy-chest-wood" type="button">OUVRIR · 1 000 🪙</button>
+              </div>
+            </article>
           </div>
 
           <div class="shop-inventory">
@@ -503,6 +516,74 @@
                 <p class="shop-desc">Le chapeau de paille rouge, calé sur ta photo de profil.</p>
                 <p class="shop-stock" id="deco-stock-chapeau-onepiece">Non possédé</p>
                 <button class="shop-buy shop-buy-deco" id="deco-toggle-chapeau-onepiece" type="button">ACHETER · 1 500 🪙</button>
+              </div>
+            </article>
+          </div>
+
+          <div class="deco-head frames-head">
+            <p class="kicker"><span>✦</span> CADRES ANIMÉS <span>✦</span></p>
+            <h2 class="deco-title">Cadres de profil animés</h2>
+            <p class="shop-sub">Un halo animé autour de ta photo de profil, visible partout dans le jeu (cumulable avec ton chapeau).</p>
+          </div>
+
+          <div class="deco-grid frames-grid">
+            <article class="shop-card frame-card" data-frame="frame-fire">
+              <div class="shop-img-wrap frame-preview-wrap">
+                <span class="avatar-deco-slot has-profile-frame frame-fire"><img class="frame-preview-avatar" src="assets/default-avatar.png" alt="Aperçu Cadre Flamme" draggable="false"></span>
+              </div>
+              <div class="shop-info">
+                <h3>Cadre Flamme</h3>
+                <p class="shop-desc">Un anneau de braises incandescentes qui pulse autour de ton avatar.</p>
+                <p class="shop-stock" id="frame-stock-frame-fire">Non possédé</p>
+                <button class="shop-buy shop-buy-deco" id="frame-toggle-frame-fire" type="button">ACHETER · 1 800 🪙</button>
+              </div>
+            </article>
+
+            <article class="shop-card frame-card" data-frame="frame-cyber">
+              <div class="shop-img-wrap frame-preview-wrap">
+                <span class="avatar-deco-slot has-profile-frame frame-cyber"><img class="frame-preview-avatar" src="assets/default-avatar.png" alt="Aperçu Cadre Néon Cyber" draggable="false"></span>
+              </div>
+              <div class="shop-info">
+                <h3>Cadre Néon Cyber</h3>
+                <p class="shop-desc">Bordure néon cyan &amp; magenta en rotation continue.</p>
+                <p class="shop-stock" id="frame-stock-frame-cyber">Non possédé</p>
+                <button class="shop-buy shop-buy-deco" id="frame-toggle-frame-cyber" type="button">ACHETER · 2 000 🪙</button>
+              </div>
+            </article>
+
+            <article class="shop-card frame-card" data-frame="frame-rainbow">
+              <div class="shop-img-wrap frame-preview-wrap">
+                <span class="avatar-deco-slot has-profile-frame frame-rainbow"><img class="frame-preview-avatar" src="assets/default-avatar.png" alt="Aperçu Cadre Prisme RGB" draggable="false"></span>
+              </div>
+              <div class="shop-info">
+                <h3>Cadre Prisme RGB</h3>
+                <p class="shop-desc">Spectre arc-en-ciel holographique en mouvement perpétuel.</p>
+                <p class="shop-stock" id="frame-stock-frame-rainbow">Non possédé</p>
+                <button class="shop-buy shop-buy-deco" id="frame-toggle-frame-rainbow" type="button">ACHETER · 2 200 🪙</button>
+              </div>
+            </article>
+
+            <article class="shop-card frame-card" data-frame="frame-galaxy">
+              <div class="shop-img-wrap frame-preview-wrap">
+                <span class="avatar-deco-slot has-profile-frame frame-galaxy"><img class="frame-preview-avatar" src="assets/default-avatar.png" alt="Aperçu Cadre Galaxie" draggable="false"></span>
+              </div>
+              <div class="shop-info">
+                <h3>Cadre Galaxie</h3>
+                <p class="shop-desc">Nébuleuse cosmique violette et dorée qui gravite autour de ton profil.</p>
+                <p class="shop-stock" id="frame-stock-frame-galaxy">Non possédé</p>
+                <button class="shop-buy shop-buy-deco" id="frame-toggle-frame-galaxy" type="button">ACHETER · 2 500 🪙</button>
+              </div>
+            </article>
+
+            <article class="shop-card frame-card" data-frame="frame-gold">
+              <div class="shop-img-wrap frame-preview-wrap">
+                <span class="avatar-deco-slot has-profile-frame frame-gold"><img class="frame-preview-avatar" src="assets/default-avatar.png" alt="Aperçu Cadre Or Royal" draggable="false"></span>
+              </div>
+              <div class="shop-info">
+                <h3>Cadre Or Royal</h3>
+                <p class="shop-desc">Couronne d'or scintillante digne des plus grands collectionneurs.</p>
+                <p class="shop-stock" id="frame-stock-frame-gold">Non possédé</p>
+                <button class="shop-buy shop-buy-deco" id="frame-toggle-frame-gold" type="button">ACHETER · 3 000 🪙</button>
               </div>
             </article>
           </div>
@@ -1552,6 +1633,21 @@
         <span>Compte</span>
       </button>
     </nav>
+
+    <div class="chest-modal" id="chest-modal" role="dialog" aria-modal="true" aria-labelledby="chest-modal-title" hidden>
+      <div class="chest-modal-backdrop" id="chest-modal-backdrop"></div>
+      <div class="chest-modal-card">
+        <button class="chest-modal-close" id="chest-modal-close" type="button" aria-label="Fermer">✕</button>
+        <div class="chest-modal-sprite-wrap">
+          <div class="chest-sprite chest-sprite-wood is-opening" id="chest-modal-sprite" aria-hidden="true"></div>
+        </div>
+        <p class="chest-modal-kicker" id="chest-modal-kicker">OUVERTURE DU COFFRE...</p>
+        <h3 class="chest-modal-title" id="chest-modal-title">Coffre en bois</h3>
+        <p class="chest-modal-value" id="chest-modal-value"></p>
+        <ul class="chest-modal-loot" id="chest-modal-loot"></ul>
+        <button class="shop-buy chest-modal-ok" id="chest-modal-ok" type="button">CONTINUER</button>
+      </div>
+    </div>
 
     <div class="toast" id="toast" role="status" aria-live="polite" inert></div>
 
