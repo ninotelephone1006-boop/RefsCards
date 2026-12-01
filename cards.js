@@ -765,6 +765,24 @@ const cardsDatabase = [
     image: 'assets/Cartes/fagar-phone.png',
     color: '#c6a0eb'
   },
+  {
+    id: 'kipa-bierry',
+    name: 'Kipa Bierry',
+    description: '',
+    rarity: 'uncommon',
+    emoji: '🧢',
+    image: 'assets/Cartes/kipa-bierry.jpeg',
+    color: '#9dbfc4'
+  },
+  {
+    id: 'sigma-lelio',
+    name: 'SIGMA Lelio',
+    description: '',
+    rarity: 'uncommon',
+    emoji: '😎',
+    image: 'assets/Cartes/sigma-lelio.jpg',
+    color: '#9dbfc4'
+  },
 ];
 
 /* Une carte vidéo est livrée avec le projet : « Le Sapin George »
