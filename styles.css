@@ -5859,32 +5859,89 @@ h2 .creator-badge,h3 .creator-badge{vertical-align:-.1em}
   animation:frame-spin 3.2s linear infinite,frame-pulse 1.8s ease-in-out infinite;
 }
 
-/* ======================== COFFRE EN BOIS (SPRITE) ======================== */
+/* ======================== COFFRE EN BOIS (VISUEL) ========================
+   Deux vraies illustrations (fermé / ouvert) au lieu d'une feuille de
+   sprites 48×32 : le sprite d'origine était minuscule, coupé et
+   illisible. Les PNG ont un fond transparent ; le repli emoji couvre le
+   cas où le fichier ne se charge pas (réseau, cache, déploiement). */
 .shop-card-chest{border-color:#d9770655}
 .shop-badge-chest{background:linear-gradient(135deg,#b45309,#f59e0b);color:#140f08}
 .shop-buy-chest{background:linear-gradient(135deg,#d97706,#f59e0b);color:#1a1105}
+/* Solde insuffisant : le bouton reste cliquable (il explique le manque)
+   mais il est visuellement « éteint » — plus de clic muet sans raison. */
+.shop-buy-chest.is-too-expensive{
+  background:linear-gradient(135deg,#3a2a1a,#4a3520);
+  color:#c9b48c;
+  box-shadow:none;
+  border:1px dashed #b4530988;
+}
+.shop-buy-chest.is-too-expensive:hover{filter:brightness(1.15)}
+.chest-img-wrap{
+  position:relative;
+  display:grid;
+  place-items:center;
+  align-self:center;
+  flex:0 0 104px;
+  width:104px;
+  height:104px;
+  border-radius:14px;
+  background:radial-gradient(120% 100% at 50% 0%,#3a2410,#150d08 72%);
+  padding:6px;
+}
+/* Bandeaux fins (petits téléphones) : la carte passe en colonne, l'image
+   reste un carré de 104 px comme les affiches des packs. */
+@media(max-width:559px){
+  .chest-img-wrap{flex:none;width:120px;height:120px;align-self:center}
+  .chest-img-wrap .chest-sprite{width:104px;height:104px}
+}
 .chest-sprite{
   width:96px;
-  height:64px;
-  margin:14px auto;
-  background-image:url('assets/chests-sheet.png');
-  background-size:500% 800%;
+  height:96px;
+  background-image:url('assets/chest-wood-closed.png');
+  background-size:contain;
+  background-position:center;
   background-repeat:no-repeat;
-  image-rendering:pixelated;
+  image-rendering:auto;
+  filter:drop-shadow(0 8px 14px #000a);
 }
-.chest-sprite-wood{
-  background-position:0% 0%;
+/* Le repli n'apparaît que si le PNG est absent : le sprite le recouvre. */
+.chest-sprite-fallback{
+  position:absolute;
+  inset:0;
+  display:none;
+  place-items:center;
+  font-size:52px;
+  line-height:1;
+  filter:drop-shadow(0 6px 12px #000a);
 }
-@keyframes chest-wood-open{
-  0%{background-position:0% 14.2857%}
-  25%{background-position:25% 14.2857%}
-  50%{background-position:50% 14.2857%}
-  75%{background-position:75% 14.2857%}
-  100%{background-position:100% 14.2857%}
+.chest-sprite[data-missing="1"]{background-image:none}
+.chest-sprite[data-missing="1"] + .chest-sprite-fallback{display:grid}
+/* Ouverture : échange fermé → ouvert, avec une petite secousse. */
+@keyframes chest-wood-shake{
+  0%,100%{transform:translateY(0) rotate(0)}
+  25%{transform:translateY(-3px) rotate(-3deg)}
+  55%{transform:translateY(2px) rotate(2deg)}
+  80%{transform:translateY(-1px) rotate(-1deg)}
 }
-.chest-sprite-wood.is-opening{
-  animation:chest-wood-open 0.7s steps(1) forwards;
+.chest-sprite.is-opening,
+.chest-sprite.is-open{
+  background-image:url('assets/chest-wood-open.png');
 }
+.chest-sprite.is-opening{
+  animation:chest-wood-shake .7s var(--ease-spring, ease-out) both;
+}
+.chest-modal-sprite-wrap{
+  position:relative;
+  display:grid;
+  place-items:center;
+  margin:0 auto 6px;
+  width:168px;
+  height:168px;
+  border-radius:20px;
+  background:radial-gradient(120% 100% at 50% 0%,#3a2410,#120b07 74%);
+}
+.chest-modal-sprite-wrap .chest-sprite{width:148px;height:148px}
+.chest-modal-sprite-wrap .chest-sprite-fallback{font-size:88px}
 
 .chest-modal{
   position:fixed;
@@ -5942,7 +5999,7 @@ h2 .creator-badge,h3 .creator-badge{vertical-align:-.1em}
 
 @media (prefers-reduced-motion:reduce){
   .avatar-deco-slot.has-profile-frame::before,
-  .chest-sprite-wood.is-opening{
+  .chest-sprite.is-opening{
     animation:none !important;
   }
 }

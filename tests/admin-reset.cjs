@@ -249,9 +249,13 @@ const freshPackStock = (ultra) => ({ classic: 0, rare: 0, legend: 0, video: 0, u
     assert.equal(dom.window.document.getElementById('admin-reset-gift').value, '3', '3 Pack Ultra offerts à chaque ancien joueur par défaut');
     dom.window.close();
     assert.match(fs.readFileSync('styles.css', 'utf8'), /\.admin-reset\{/, 'styles.css habille le bloc de réinitialisation');
-    assert.match(html, /<meta name="app-version" content="2026\.12\.01-2">/, 'version déployée incrémentée');
-    assert.match(html, /app\.js\?v=2026\.12\.01-2/, 'app.js versionné');
-    assert.match(html, /styles\.css\?v=2026\.12\.01-2/, 'styles.css versionné');
+    /* La version n'est pas figée en dur : n'importe quel numéro daté suffit.
+       Bloquer une version précise empêchait justement d'incrémenter les ?v=
+       (or c'est ce qui force les navigateurs à oublier l'ancien cache). */
+    const versionMatch = html.match(/<meta name="app-version" content="(\d{4}\.\d{2}\.\d{2}-\d+)">/);
+    assert.ok(versionMatch, 'version déployée présente et datée');
+    assert.match(html, new RegExp(`app\\.js\\?v=${versionMatch[1].replace(/\./g, '\\.')}`), 'app.js versionné');
+    assert.match(html, new RegExp(`styles\\.css\\?v=${versionMatch[1].replace(/\./g, '\\.')}`), 'styles.css versionné');
 
 
     const rules = fs.readFileSync('firestore.rules', 'utf8');

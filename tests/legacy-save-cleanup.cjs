@@ -21,11 +21,17 @@ const DELETE = Object.freeze({ __refsDelete: true });
    republication des règles. `resetGen` (génération de sauvegarde, voir
    tests/admin-reset.cjs) est envoyé par chaque sauvegarde et accepté par les
    règles — qui doivent donc être publiées avant cette version du site. */
+/* Doit refléter hasOnly() dans firestore.rules : quand une nouvelle clé de
+   sauvegarde est ajoutée au jeu (ici frameOwned / frameEquipped, cadres de
+   profil), elle doit aussi être listée ici — sinon ce test croit à un refus
+   de règles alors que la vraie règle l'accepte. */
 const STRICT_SAVE_KEYS = ['coins', 'firstPack', 'collection', 'friends',
-  'packsOpened', 'packStock', 'decoOwned', 'decoEquipped', 'decoReleaseClaimed', 'streakDate', 'streak', 'claimedDays',
+  'packsOpened', 'packStock', 'decoOwned', 'decoEquipped', 'frameOwned', 'frameEquipped',
+  'decoReleaseClaimed', 'streakDate', 'streak', 'claimedDays',
   'fusions', 'packsBought', 'freePacks', 'marketSales', 'marketEarned',
   'marketBuys', 'xp', 'quests', 'questBaseline', 'achievements',
-  'notifications', 'leaderboardAnnounced', 'resetGen', 'updatedAt'];
+  'notifications', 'leaderboardAnnounced', 'resetGen', 'resetGift', 'createdAt',
+  'updatedAt', 'freeDate', 'freeUsed'];
 
 function denied() {
   return Object.assign(new Error('Missing or insufficient permissions.'), { code: 'permission-denied' });
