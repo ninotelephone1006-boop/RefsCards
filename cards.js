@@ -783,6 +783,33 @@ const cardsDatabase = [
     image: 'assets/Cartes/sigma-lelio.jpg',
     color: '#9dbfc4'
   },
+  {
+    id: 'demachy-a-la-plage',
+    name: 'Demachy à la plage',
+    description: '',
+    rarity: 'rare',
+    emoji: '🏖️',
+    image: 'assets/Cartes/demachy-a-la-plage.png',
+    color: '#8fc8ef'
+  },
+  {
+    id: 'daron-demachy',
+    name: 'Daron Demachy',
+    description: '',
+    rarity: 'rare',
+    emoji: '🐼',
+    image: 'assets/Cartes/daron-demachy.png',
+    color: '#8fc8ef'
+  },
+  {
+    id: 'sigma-demachy',
+    name: 'Sigma Demachy',
+    description: '',
+    rarity: 'rare',
+    emoji: '🗿',
+    image: 'assets/Cartes/sigma-demachy.png',
+    color: '#8fc8ef'
+  },
 ];
 
 /* Une carte vidéo est livrée avec le projet : « Le Sapin George »
