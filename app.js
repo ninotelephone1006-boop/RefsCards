@@ -11863,6 +11863,73 @@
     updateQuestBadges();
   }
 
+  /* --------------------------------------- célébration d'un succès débloqué
+     Bannière dorée « Succès débloqué ! » avec confettis, jouée en jeu à chaque
+     déblocage (pas au chargement : les reprises rétroactives restent calmes).
+     Purement décorative : une seule bannière à la fois (file d'attente),
+     nettoyée par minuterie, coupée si l'appareil demande moins d'animations.
+     Elle ne bloque jamais la partie et n'intercepte aucun clic. */
+  const ACH_CELEBRATE_MS = 3200;
+  const achCelebrateQueue = [];
+  let achCelebrateBusy = false;
+
+  function celebrateAchievements(fresh) {
+    const batch = (Array.isArray(fresh) ? fresh : []).filter(Boolean);
+    if (!batch.length) return;
+    achCelebrateQueue.push(batch);
+    pumpAchievementCelebration();
+  }
+
+  function pumpAchievementCelebration() {
+    if (achCelebrateBusy || !achCelebrateQueue.length || !document.body) return;
+    const batch = achCelebrateQueue.shift();
+    const first = batch[0];
+    achCelebrateBusy = true;
+    const layer = el('div', 'ach-unlock');
+    layer.setAttribute('role', 'status');
+    layer.setAttribute('aria-live', 'polite');
+    if (!reduceMotion.matches) {
+      /* Confettis : positions et durées DÉTERMINISTES (pas de Math.random) pour
+         que la mise en scène soit identique partout. */
+      const confetti = el('div', 'ach-unlock-confetti');
+      const colors = ['#ffd166', '#f4a261', '#e63946', '#7c4dff', '#26c6da', '#9ccc65'];
+      for (let i = 0; i < 14; i++) {
+        const bit = el('i', 'ach-confetti-bit');
+        bit.style.left = `${6 + i * 6.5}%`;
+        bit.style.background = colors[i % colors.length];
+        bit.style.animationDelay = `${((i % 7) * 0.09).toFixed(2)}s`;
+        bit.style.animationDuration = `${(1.5 + (i % 5) * 0.25).toFixed(2)}s`;
+        confetti.append(bit);
+      }
+      layer.append(confetti);
+    }
+    const card = el('div', 'ach-unlock-card');
+    card.append(el('p', 'ach-unlock-kicker', '🏆 Succès débloqué !'));
+    const row = el('div', 'ach-unlock-row');
+    row.append(el('div', 'ach-unlock-icon', first.icon || '🏆'));
+    const body = el('div', 'ach-unlock-body');
+    body.append(el('h3', 'ach-unlock-title', first.title));
+    body.append(el('p', 'ach-unlock-desc', first.desc || ''));
+    row.append(body);
+    card.append(row);
+    card.append(el('p', 'ach-unlock-xp',
+      `+${fmt(Math.max(0, Math.floor(Number(first.xp) || 0)))} XP`));
+    if (batch.length > 1) {
+      card.append(el('p', 'ach-unlock-more',
+        `et ${batch.length - 1} autre${batch.length > 2 ? 's' : ''} succès débloqué${batch.length > 2 ? 's' : ''}`));
+    }
+    layer.append(card);
+    document.body.append(layer);
+    window.setTimeout(() => {
+      layer.classList.add('is-out');
+      window.setTimeout(() => {
+        layer.remove();
+        achCelebrateBusy = false;
+        pumpAchievementCelebration();
+      }, 380);
+    }, ACH_CELEBRATE_MS);
+  }
+
   /* Débloquage des succès. `silent` évite le toast au chargement (les
      succès repris rétroactivement ne doivent pas affoler le joueur). Les
      succès de niveau débloqués par l'XP gagnée sont rattrapés par l'appel
@@ -11886,6 +11953,7 @@
         `${achievement.icon || '🏆'} ${achievement.title} — +${fmt(achievement.xp)} XP.`);
     });
     if (!silent) {
+      celebrateAchievements(fresh);
       showToast(fresh.length === 1
         ? `Succès débloqué : ${fresh[0].title} !`
         : `${fresh.length} succès débloqués !`, 4200);

@@ -4,8 +4,10 @@
    Chargement : script classique avant app.js (index.html). Expose l'objet
    global `RefsQuests` lu par app.js ; les tests jsdom le chargent aussi.
 
-   - `QUESTS` : quêtes jouées 5 PAR 5 (q01 → q270 générées, plus la quête
-     légendaire q271 « Mille boosters »). Chaque quête pose un objectif
+   - `QUESTS` : 460 quêtes (q01 → q471 : les quêtes de base, 200 quêtes
+     générées en saison 3 (q71 → q270), la quête légendaire q271 « Mille
+     boosters », 50 quêtes de la saison 4 (q272 → q321) et 150 quêtes de la
+     saison 5 (q322 → q471)). Chaque quête pose un objectif
      (`metric` + `target`) et une récompense : `coins`, `xp` et/ou `packs`
      (ex. `packs: { rare: 1 }`). Certaines quêtes ne donnent donc PAS de
      pièces : elles offrent de l'XP et des boosters à ouvrir. app.js affiche
@@ -13,9 +15,9 @@
      choisit l'ordre dans lequel il les fait (et les réclame dans n'importe
      quel ordre). Dès qu'une quête est réclamée, la suivante « pop » pour
      prendre sa place, de sorte qu'il y a toujours 5 quêtes en cours
-     (jusqu'à épuisement des 70). Les quêtes au-delà de la fenêtre restent
+     (jusqu'à épuisement des 460). Les quêtes au-delà de la fenêtre restent
      invisibles tant qu'elles ne sont pas entrées dans les 5.
-   - `ACHIEVEMENTS` : 30 succès, libres (non séquentiels). Ils se débloquent
+   - `ACHIEVEMENTS` : 128 succès, libres (non séquentiels). Ils se débloquent
      automatiquement dès que leur condition est remplie.
    - Progression : les quêtes sont mesurées sur des valeurs À VIE (absolues),
      exactement comme les succès. Le système a été ajouté après coup : tout ce
@@ -773,7 +775,79 @@ const RefsQuests = (() => {
     }
   );
 
-  /* ------------------------------------------------------------ les 30 succès
+  /* ---- Saison 5 : 150 quêtes supplémentaires (q322 → q471). Chaque chaîne
+     continue au-delà de la saison 4 avec 10 paliers supplémentaires, des
+     objectifs toujours croissants et des récompenses qui montent d'un cran à
+     chaque étape (pièces, XP et boosters — Pack Ultra compris). Les ids
+     restent stables : les sauvegardes gardent leurs quêtes terminées. ---- */
+  (function addSeason5() {
+    const fr = (n) => Number(n).toLocaleString('fr-FR');
+    const TIERS = ['Virtuose', 'Héroïque', 'Prodige', 'Phénomène', 'Surréal',
+      'Céleste', 'Astral', 'Cosmique', 'Éternel', 'Absolu'];
+    const SPEC = [
+      ['packsOpened', '📦', 'Déchireur', (n) => `Ouvre ${fr(n)} boosters.`,
+        [1100, 1250, 1500, 1750, 2000, 2500, 3000, 3500, 4000, 5000]],
+      ['packsBought', '🛍️', 'Chaland', (n) => `Achète ${fr(n)} packs dans le Shop.`,
+        [350, 400, 450, 500, 550, 600, 700, 800, 900, 1000]],
+      ['fusions', '⚗️', 'Forge', (n) => `Réalise ${fr(n)} fusions.`,
+        [275, 300, 350, 400, 450, 500, 600, 700, 850, 1000]],
+      ['marketSales', '🏷️', 'Vendeur', (n) => `Encaisse ${fr(n)} ventes sur le marché.`,
+        [225, 250, 275, 300, 350, 400, 450, 500, 750, 1000]],
+      ['marketEarned', '💼', 'Financier', (n) => `Gagne ${fr(n)} pièces grâce à tes ventes.`,
+        [1250000, 1500000, 2000000, 2500000, 3000000, 3500000, 4000000, 5000000, 7500000, 10000000]],
+      ['marketBuys', '🛒', 'Brocanteur', (n) => `Achète ${fr(n)} cartes sur le marché.`,
+        [150, 175, 200, 225, 250, 275, 300, 350, 400, 500]],
+      ['friends', '🤝', 'Tribu', (n) => `Aie ${fr(n)} amis.`,
+        [55, 60, 65, 70, 75, 80, 90, 100, 125, 150]],
+      ['total', '🃏', 'Amasseur', (n) => `Possède ${fr(n)} cartes en tout (doublons compris).`,
+        [5500, 6000, 6500, 7000, 7500, 8000, 8500, 9000, 9500, 10000]],
+      ['rarePlus', '🔵', 'Saphir', (n) => `Possède ${fr(n)} cartes Rares ou plus.`,
+        [800, 850, 900, 950, 1000, 1100, 1200, 1300, 1400, 1500]],
+      ['epicPlus', '🟣', 'Améthyste', (n) => `Possède ${fr(n)} cartes Épiques ou plus.`,
+        [325, 350, 375, 400, 450, 500, 550, 600, 700, 800]],
+      ['legendaryPlus', '👑', 'Trône', (n) => `Possède ${fr(n)} cartes Légendaires ou plus.`,
+        [110, 125, 140, 155, 170, 185, 200, 225, 250, 300]],
+      ['shiny', '✦', 'Scintillement', (n) => `Possède ${fr(n)} cartes shiny.`,
+        [55, 60, 65, 70, 75, 80, 90, 100, 125, 150]],
+      ['level', '⭐', 'Élévation', (n) => `Atteins le niveau ${fr(n)}.`,
+        [70, 75, 80, 85, 90, 95, 100, 105, 115, 125]],
+      ['questsDone', '🏆', 'Quêteur', (n) => `Termine ${fr(n)} quêtes.`,
+        [310, 320, 330, 340, 350, 360, 375, 400, 425, 450]],
+      ['coins', '💰', 'Trésor', (n) => `Aie ${fr(n)} pièces en poche.`,
+        [1250000, 1500000, 2000000, 2500000, 3000000, 3500000, 4000000, 5000000, 7500000, 10000000]]
+    ];
+    /* Les identifiants continuent APRÈS le plus grand id existant (q321) :
+       jamais de collision, même si une chaîne est retirée entre-temps. */
+    let seq = QUESTS.reduce((max, quest) => {
+      const n = Number(String(quest.id).replace(/^q/, ''));
+      return Number.isFinite(n) && n > max ? n : max;
+    }, 321);
+    let k = 0;
+    for (const [metric, icon, noun, desc, targets] of SPEC) {
+      targets.slice().sort((a, b) => a - b).forEach((target, i, all) => {
+        const t = (i + 1) / all.length;
+        const xp = Math.round((1200 + 3800 * t) / 10) * 10;
+        const coins = Math.round((1500 + 8500 * t) / 50) * 50;
+        const big = 1 + Math.floor(t * 3);
+        const rewards = [
+          { coins, xp },
+          { coins: 0, xp, packs: { rare: big } },
+          { coins: 0, xp, packs: { legend: big } },
+          { coins: Math.round(coins / 2 / 50) * 50, xp, packs: { video: 1, legend: 1 } },
+          { coins: 0, xp, packs: { ultra: 1 } }
+        ];
+        seq += 1;
+        QUESTS.push({
+          id: 'q' + seq, icon,
+          title: `${noun} : ${TIERS[Math.min(TIERS.length - 1, Math.floor(i * TIERS.length / all.length))]}`,
+          desc: desc(target), metric, target, reward: rewards[k % 5]
+        });
+        k += 1;
+      });
+    }
+  })();
+
+  /* ------------------------------------------------------------ les 128 succès
      Non séquentiels : chacun se débloquera dès que sa condition sera vraie,
      y compris rétroactivement pour un joueur qui a déjà beaucoup progressé. */
   const ACHIEVEMENTS = [
@@ -804,7 +878,110 @@ const RefsQuests = (() => {
     { id: 'a27', icon: '⭐', title: 'Niveau 5', desc: 'Atteins le niveau 5.', metric: 'level', target: 5, xp: 150 },
     { id: 'a28', icon: '🌟', title: 'Niveau 10', desc: 'Atteins le niveau 10.', metric: 'level', target: 10, xp: 400 },
     { id: 'a29', icon: '🗺️', title: 'Baroudeur', desc: 'Termine 5 quêtes.', metric: 'questsDone', target: 5, xp: 150 },
-    { id: 'a30', icon: '🏆', title: 'Maître des quêtes', desc: 'Termine 70 quêtes.', metric: 'questsDone', target: 70, xp: 500 }
+    { id: 'a30', icon: '🏆', title: 'Maître des quêtes', desc: 'Termine 70 quêtes.', metric: 'questsDone', target: 70, xp: 500 },
+    /* ---- 100 succès supplémentaires (a31 → a130) : les chaînes de succès
+       prolongent les précédentes, objectif après objectif, jusqu'aux paliers
+       les plus fous du jeu. ---- */
+    { id: 'a31', icon: '🎈', title: 'Le deuxième souffle', desc: 'Ouvre 2 boosters.', metric: 'packsOpened', target: 2, xp: 60 },
+    { id: 'a32', icon: '📦', title: 'Régularité', desc: 'Ouvre 3 boosters.', metric: 'packsOpened', target: 3, xp: 70 },
+    { id: 'a33', icon: '🎪', title: 'Petite habitude', desc: 'Ouvre 5 boosters.', metric: 'packsOpened', target: 5, xp: 100 },
+    { id: 'a34', icon: '🌪️', title: 'Déchireur', desc: 'Ouvre 15 boosters.', metric: 'packsOpened', target: 15, xp: 180 },
+    { id: 'a35', icon: '🏭', title: 'Cadence industrielle', desc: 'Ouvre 50 boosters.', metric: 'packsOpened', target: 50, xp: 350 },
+    { id: 'a36', icon: '🌋', title: 'Frénésie d’ouverture', desc: 'Ouvre 150 boosters.', metric: 'packsOpened', target: 150, xp: 600 },
+    { id: 'a37', icon: '🌀', title: 'Vortex de boosters', desc: 'Ouvre 500 boosters.', metric: 'packsOpened', target: 500, xp: 1200 },
+    { id: 'a38', icon: '🛒', title: 'Le premier ticket', desc: 'Achète 2 packs.', metric: 'packsBought', target: 2, xp: 60 },
+    { id: 'a39', icon: '🧺', title: 'Panier garni', desc: 'Achète 5 packs.', metric: 'packsBought', target: 5, xp: 100 },
+    { id: 'a40', icon: '💳', title: 'Fidélité client', desc: 'Achète 15 packs.', metric: 'packsBought', target: 15, xp: 180 },
+    { id: 'a41', icon: '🏪', title: 'Habitué du Shop', desc: 'Achète 35 packs.', metric: 'packsBought', target: 35, xp: 300 },
+    { id: 'a42', icon: '🚚', title: 'Livraison en gros', desc: 'Achète 75 packs.', metric: 'packsBought', target: 75, xp: 550 },
+    { id: 'a43', icon: '🏦', title: 'Roi du commerce', desc: 'Achète 150 packs.', metric: 'packsBought', target: 150, xp: 900 },
+    { id: 'a44', icon: '⚗️', title: 'Le geste juste', desc: 'Réalise 2 fusions.', metric: 'fusions', target: 2, xp: 70 },
+    { id: 'a45', icon: '🔥', title: 'Petite forge', desc: 'Réalise 3 fusions.', metric: 'fusions', target: 3, xp: 80 },
+    { id: 'a46', icon: '⚙️', title: 'Atelier', desc: 'Réalise 10 fusions.', metric: 'fusions', target: 10, xp: 150 },
+    { id: 'a47', icon: '🔬', title: 'Laboratoire', desc: 'Réalise 30 fusions.', metric: 'fusions', target: 30, xp: 300 },
+    { id: 'a48', icon: '🏗️', title: 'Fonderie', desc: 'Réalise 75 fusions.', metric: 'fusions', target: 75, xp: 550 },
+    { id: 'a49', icon: '🌌', title: 'Transmutation', desc: 'Réalise 150 fusions.', metric: 'fusions', target: 150, xp: 900 },
+    { id: 'a50', icon: '🏷️', title: 'Boutique ouverte', desc: 'Encaisse 2 ventes sur le marché.', metric: 'marketSales', target: 2, xp: 70 },
+    { id: 'a51', icon: '🧾', title: 'Premier bénéfice', desc: 'Encaisse 3 ventes sur le marché.', metric: 'marketSales', target: 3, xp: 80 },
+    { id: 'a52', icon: '📈', title: 'En vue', desc: 'Encaisse 15 ventes sur le marché.', metric: 'marketSales', target: 15, xp: 220 },
+    { id: 'a53', icon: '🏬', title: 'Vitrine du marché', desc: 'Encaisse 30 ventes sur le marché.', metric: 'marketSales', target: 30, xp: 350 },
+    { id: 'a54', icon: '🛳️', title: 'Exportateur', desc: 'Encaisse 75 ventes sur le marché.', metric: 'marketSales', target: 75, xp: 600 },
+    { id: 'a55', icon: '🌐', title: 'Tycoon du marché', desc: 'Encaisse 150 ventes sur le marché.', metric: 'marketSales', target: 150, xp: 950 },
+    { id: 'a56', icon: '🪙', title: 'Salaire de poche', desc: 'Gagne 1 000 pièces grâce à tes ventes.', metric: 'marketEarned', target: 1000, xp: 150 },
+    { id: 'a57', icon: '💰', title: 'Cagnotte', desc: 'Gagne 2 500 pièces grâce à tes ventes.', metric: 'marketEarned', target: 2500, xp: 220 },
+    { id: 'a58', icon: '💎', title: 'Trésor de guerre', desc: 'Gagne 25 000 pièces grâce à tes ventes.', metric: 'marketEarned', target: 25000, xp: 450 },
+    { id: 'a59', icon: '🏦', title: 'Banque de Refs', desc: 'Gagne 100 000 pièces grâce à tes ventes.', metric: 'marketEarned', target: 100000, xp: 800 },
+    { id: 'a60', icon: '💸', title: 'Fortune faite', desc: 'Gagne 500 000 pièces grâce à tes ventes.', metric: 'marketEarned', target: 500000, xp: 1500 },
+    { id: 'a61', icon: '👑', title: 'Légende dorée', desc: 'Gagne 2 000 000 de pièces grâce à tes ventes.', metric: 'marketEarned', target: 2000000, xp: 2500 },
+    { id: 'a62', icon: '🛍️', title: 'Chineur du dimanche', desc: 'Achète 2 cartes sur le marché.', metric: 'marketBuys', target: 2, xp: 70 },
+    { id: 'a63', icon: '🔍', title: 'Œil de lynx', desc: 'Achète 3 cartes sur le marché.', metric: 'marketBuys', target: 3, xp: 80 },
+    { id: 'a64', icon: '🧲', title: 'Collectionneur d’occasions', desc: 'Achète 10 cartes sur le marché.', metric: 'marketBuys', target: 10, xp: 180 },
+    { id: 'a65', icon: '🕵️', title: 'Chasse aux bonnes affaires', desc: 'Achète 25 cartes sur le marché.', metric: 'marketBuys', target: 25, xp: 320 },
+    { id: 'a66', icon: '🛒', title: 'Panier du marché', desc: 'Achète 75 cartes sur le marché.', metric: 'marketBuys', target: 75, xp: 600 },
+    { id: 'a67', icon: '🏛️', title: 'Grand acquéreur', desc: 'Achète 150 cartes sur le marché.', metric: 'marketBuys', target: 150, xp: 950 },
+    { id: 'a68', icon: '🤝', title: 'Duo', desc: 'Aie 4 amis.', metric: 'friends', target: 4, xp: 120 },
+    { id: 'a69', icon: '🎉', title: 'Bande joyeuse', desc: 'Aie 6 amis.', metric: 'friends', target: 6, xp: 180 },
+    { id: 'a70', icon: '📣', title: 'Populaire', desc: 'Aie 10 amis.', metric: 'friends', target: 10, xp: 260 },
+    { id: 'a71', icon: '🌍', title: 'Réseau', desc: 'Aie 20 amis.', metric: 'friends', target: 20, xp: 450 },
+    { id: 'a72', icon: '🏟️', title: 'Foule', desc: 'Aie 35 amis.', metric: 'friends', target: 35, xp: 700 },
+    { id: 'a73', icon: '✨', title: 'Star incontestée', desc: 'Aie 60 amis.', metric: 'friends', target: 60, xp: 1100 },
+    { id: 'a74', icon: '🗃️', title: 'Album en route', desc: 'Possède 35 cartes différentes.', metric: 'unique', target: 35, xp: 300 },
+    { id: 'a75', icon: '📖', title: 'Grand album', desc: 'Possède 40 cartes différentes.', metric: 'unique', target: 40, xp: 380 },
+    { id: 'a76', icon: '🖼️', title: 'Galerie', desc: 'Possède 45 cartes différentes.', metric: 'unique', target: 45, xp: 460 },
+    { id: 'a77', icon: '🏛️', title: 'Conservateur', desc: 'Possède 50 cartes différentes.', metric: 'unique', target: 50, xp: 560 },
+    { id: 'a78', icon: '🧩', title: 'Presque complet', desc: 'Possède 55 cartes différentes.', metric: 'unique', target: 55, xp: 700 },
+    { id: 'a79', icon: '🌟', title: 'Maître collectionneur', desc: 'Possède 65 cartes différentes.', metric: 'unique', target: 65, xp: 1200 },
+    { id: 'a80', icon: '🃏', title: 'Pioche', desc: 'Possède 25 cartes en tout.', metric: 'total', target: 25, xp: 100 },
+    { id: 'a81', icon: '📚', title: 'Pile respectable', desc: 'Possède 75 cartes en tout.', metric: 'total', target: 75, xp: 180 },
+    { id: 'a82', icon: '🗄️', title: 'Carton plein', desc: 'Possède 150 cartes en tout.', metric: 'total', target: 150, xp: 280 },
+    { id: 'a83', icon: '🏔️', title: 'Tas géant', desc: 'Possède 350 cartes en tout.', metric: 'total', target: 350, xp: 420 },
+    { id: 'a84', icon: '🌊', title: 'Flot incessant', desc: 'Possède 750 cartes en tout.', metric: 'total', target: 750, xp: 650 },
+    { id: 'a85', icon: '🏗️', title: 'Entrepôt', desc: 'Possède 1 500 cartes en tout.', metric: 'total', target: 1500, xp: 950 },
+    { id: 'a86', icon: '🌌', title: 'Cosmos de cartes', desc: 'Possède 3 500 cartes en tout.', metric: 'total', target: 3500, xp: 1400 },
+    { id: 'a87', icon: '🪐', title: 'Dimension cartes', desc: 'Possède 6 000 cartes en tout.', metric: 'total', target: 6000, xp: 2000 },
+    { id: 'a88', icon: '🔵', title: 'Éclat bleu', desc: 'Possède 5 cartes Rares ou plus.', metric: 'rarePlus', target: 5, xp: 120 },
+    { id: 'a89', icon: '💠', title: 'Chasse au rare', desc: 'Possède 15 cartes Rares ou plus.', metric: 'rarePlus', target: 15, xp: 220 },
+    { id: 'a90', icon: '🌊', title: 'Marée de raretés', desc: 'Possède 50 cartes Rares ou plus.', metric: 'rarePlus', target: 50, xp: 400 },
+    { id: 'a91', icon: '⛏️', title: 'Mine de raretés', desc: 'Possède 150 cartes Rares ou plus.', metric: 'rarePlus', target: 150, xp: 700 },
+    { id: 'a92', icon: '🏰', title: 'Fort rare', desc: 'Possède 400 cartes Rares ou plus.', metric: 'rarePlus', target: 400, xp: 1100 },
+    { id: 'a93', icon: '🌌', title: 'Ciel de saphirs', desc: 'Possède 800 cartes Rares ou plus.', metric: 'rarePlus', target: 800, xp: 1700 },
+    { id: 'a94', icon: '🟣', title: 'Teinte violette', desc: 'Possède 5 cartes Épiques ou plus.', metric: 'epicPlus', target: 5, xp: 150 },
+    { id: 'a95', icon: '🌑', title: 'Ombre épique', desc: 'Possède 15 cartes Épiques ou plus.', metric: 'epicPlus', target: 15, xp: 250 },
+    { id: 'a96', icon: '🎭', title: 'Théâtre épique', desc: 'Possède 50 cartes Épiques ou plus.', metric: 'epicPlus', target: 50, xp: 450 },
+    { id: 'a97', icon: '🌩️', title: 'Orage pourpre', desc: 'Possède 150 cartes Épiques ou plus.', metric: 'epicPlus', target: 150, xp: 800 },
+    { id: 'a98', icon: '👹', title: 'Légion épique', desc: 'Possède 350 cartes Épiques ou plus.', metric: 'epicPlus', target: 350, xp: 1300 },
+    { id: 'a99', icon: '🌋', title: 'Cœur d’ébène', desc: 'Possède 600 cartes Épiques ou plus.', metric: 'epicPlus', target: 600, xp: 1900 },
+    { id: 'a100', icon: '👑', title: 'Premier roi', desc: 'Possède 2 cartes Légendaires ou plus.', metric: 'legendaryPlus', target: 2, xp: 250 },
+    { id: 'a101', icon: '🦁', title: 'Cour royale', desc: 'Possède 5 cartes Légendaires ou plus.', metric: 'legendaryPlus', target: 5, xp: 380 },
+    { id: 'a102', icon: '🏛️', title: 'Conseil des légendes', desc: 'Possède 15 cartes Légendaires ou plus.', metric: 'legendaryPlus', target: 15, xp: 600 },
+    { id: 'a103', icon: '🛡️', title: 'Armée dorée', desc: 'Possède 50 cartes Légendaires ou plus.', metric: 'legendaryPlus', target: 50, xp: 1000 },
+    { id: 'a104', icon: '☀️', title: 'Soleil de légendes', desc: 'Possède 125 cartes Légendaires ou plus.', metric: 'legendaryPlus', target: 125, xp: 1600 },
+    { id: 'a105', icon: '🌌', title: 'Olympe de Refs', desc: 'Possède 250 cartes Légendaires ou plus.', metric: 'legendaryPlus', target: 250, xp: 2300 },
+    { id: 'a106', icon: '✨', title: 'Double éclat', desc: 'Obtiens 2 cartes shiny.', metric: 'shiny', target: 2, xp: 220 },
+    { id: 'a107', icon: '💫', title: 'Étincelles', desc: 'Obtiens 5 cartes shiny.', metric: 'shiny', target: 5, xp: 350 },
+    { id: 'a108', icon: '🌠', title: 'Pluie d’étoiles', desc: 'Obtiens 15 cartes shiny.', metric: 'shiny', target: 15, xp: 600 },
+    { id: 'a109', icon: '🌙', title: 'Ciel étoilé', desc: 'Obtiens 40 cartes shiny.', metric: 'shiny', target: 40, xp: 950 },
+    { id: 'a110', icon: '💎', title: 'Diamant noir', desc: 'Obtiens 100 cartes shiny.', metric: 'shiny', target: 100, xp: 1500 },
+    { id: 'a111', icon: '🌌', title: 'Galaxie brillante', desc: 'Obtiens 200 cartes shiny.', metric: 'shiny', target: 200, xp: 2200 },
+    { id: 'a112', icon: '⭐', title: 'Chevronné', desc: 'Atteins le niveau 15.', metric: 'level', target: 15, xp: 300 },
+    { id: 'a113', icon: '🌟', title: 'Officier', desc: 'Atteins le niveau 25.', metric: 'level', target: 25, xp: 450 },
+    { id: 'a114', icon: '💫', title: 'Commandant', desc: 'Atteins le niveau 40.', metric: 'level', target: 40, xp: 700 },
+    { id: 'a115', icon: '🚀', title: 'Ascension fulgurante', desc: 'Atteins le niveau 60.', metric: 'level', target: 60, xp: 1000 },
+    { id: 'a116', icon: '🛸', title: 'Stratosphère', desc: 'Atteins le niveau 85.', metric: 'level', target: 85, xp: 1500 },
+    { id: 'a117', icon: '🌌', title: 'Niveau cosmique', desc: 'Atteins le niveau 105.', metric: 'level', target: 105, xp: 2200 },
+    { id: 'a118', icon: '♾️', title: 'Au-delà des étoiles', desc: 'Atteins le niveau 120.', metric: 'level', target: 120, xp: 3000 },
+    { id: 'a119', icon: '🗺️', title: 'Balise', desc: 'Termine 10 quêtes.', metric: 'questsDone', target: 10, xp: 200 },
+    { id: 'a120', icon: '🧭', title: 'Boussole', desc: 'Termine 40 quêtes.', metric: 'questsDone', target: 40, xp: 380 },
+    { id: 'a121', icon: '📜', title: 'Routard des quêtes', desc: 'Termine 100 quêtes.', metric: 'questsDone', target: 100, xp: 650 },
+    { id: 'a122', icon: '🏔️', title: 'Marathonien', desc: 'Termine 200 quêtes.', metric: 'questsDone', target: 200, xp: 1000 },
+    { id: 'a123', icon: '🌋', title: 'Inarrêtable', desc: 'Termine 350 quêtes.', metric: 'questsDone', target: 350, xp: 1500 },
+    { id: 'a124', icon: '🏁', title: 'Quêtes infinies', desc: 'Termine 450 quêtes.', metric: 'questsDone', target: 450, xp: 2200 },
+    { id: 'a125', icon: '🪙', title: 'Premier magot', desc: 'Aie 1 000 pièces en poche.', metric: 'coins', target: 1000, xp: 150 },
+    { id: 'a126', icon: '💰', title: 'Sous de côté', desc: 'Aie 5 000 pièces en poche.', metric: 'coins', target: 5000, xp: 280 },
+    { id: 'a127', icon: '💎', title: 'Épargne solide', desc: 'Aie 25 000 pièces en poche.', metric: 'coins', target: 25000, xp: 500 },
+    { id: 'a128', icon: '🏦', title: 'Coffre rempli', desc: 'Aie 100 000 pièces en poche.', metric: 'coins', target: 100000, xp: 900 },
+    { id: 'a129', icon: '💸', title: 'Grosse fortune', desc: 'Aie 500 000 pièces en poche.', metric: 'coins', target: 500000, xp: 1500 },
+    { id: 'a130', icon: '🌌', title: 'Millionnaire de Refs', desc: 'Aie 2 500 000 pièces en poche.', metric: 'coins', target: 2500000, xp: 2500 }
   ];
 
   /* Niveaux : le passage au niveau n coûte 100 × n XP. xpForLevel(n) renvoie

@@ -3360,6 +3360,39 @@ html,body{background:var(--bg)}
 .ach-tile.is-unlocked .ach-state{color:#6fe0a8}
 .ach-tile.is-locked .ach-state{color:#6f6785}
 
+/* --- célébration d'un succès débloqué (bannière dorée + confettis) ---
+   Jouée quand un succès se débloque en jeu : une bannière surgit au centre
+   de l'écran, les confettis tombent, puis tout se nettoie tout seul. La
+   couche ne capte aucun clic (pointer-events:none). */
+.ach-unlock{position:fixed;inset:0;z-index:90;display:flex;align-items:center;justify-content:center;pointer-events:none}
+.ach-unlock-card{position:relative;display:flex;flex-direction:column;align-items:center;gap:7px;text-align:center;
+  padding:20px 30px 17px;border:1px solid #e8c56a;border-radius:22px;
+  background:linear-gradient(160deg,#2c1e0e,#171021 62%);
+  box-shadow:0 24px 60px -18px #000,0 0 42px #f5c54259;
+  animation:ach-unlock-pop .55s var(--ease-spring) both,ach-unlock-glow 1.8s ease-in-out .55s infinite}
+.ach-unlock-kicker{margin:0;font:800 11px 'Space Grotesk',sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#f5c542}
+.ach-unlock-row{display:flex;align-items:center;gap:13px;text-align:left}
+.ach-unlock-icon{display:grid;place-items:center;width:52px;height:52px;border-radius:15px;font-size:27px;
+  background:linear-gradient(140deg,#f5c54238,#e8892a26);border:1px solid #e8c56a66;
+  animation:ach-unlock-icon .7s var(--ease-spring) both}
+.ach-unlock-body{max-width:min(64vw,300px)}
+.ach-unlock-title{margin:0;font:800 16px 'Space Grotesk',sans-serif;color:#fff;letter-spacing:.1px}
+.ach-unlock-desc{margin:3px 0 0;font-size:11.5px;line-height:1.4;color:#c9bdf0}
+.ach-unlock-xp{margin:0;font:800 12px 'Space Grotesk',sans-serif;letter-spacing:.06em;color:#f5c542}
+.ach-unlock-more{margin:0;font-size:10.5px;color:#a79fbd}
+.ach-unlock.is-out{opacity:0;transition:opacity .38s ease}
+.ach-unlock-confetti{position:absolute;left:50%;top:50%;width:min(560px,92vw);height:230px;transform:translate(-50%,-50%);overflow:hidden;pointer-events:none}
+.ach-confetti-bit{position:absolute;top:-14px;width:8px;height:12px;border-radius:2px;opacity:.92;
+  animation:ach-confetti-fall 1.8s linear forwards}
+@keyframes ach-unlock-pop{0%{opacity:0;transform:translateY(28px) scale(.55)}60%{opacity:1;transform:translateY(0) scale(1.06)}80%{transform:scale(.97)}100%{transform:scale(1)}}
+@keyframes ach-unlock-glow{0%,100%{box-shadow:0 24px 60px -18px #000,0 0 26px #f5c5423d}50%{box-shadow:0 24px 60px -18px #000,0 0 64px #f5c54285}}
+@keyframes ach-unlock-icon{0%{transform:rotate(-14deg) scale(.4)}60%{transform:rotate(6deg) scale(1.12)}100%{transform:rotate(0) scale(1)}}
+@keyframes ach-confetti-fall{0%{transform:translateY(-10px) rotate(0);opacity:0}12%{opacity:1}100%{transform:translateY(240px) rotate(540deg);opacity:0}}
+@media (prefers-reduced-motion: reduce){
+  .ach-unlock-card,.ach-unlock-icon{animation:none}
+  .ach-unlock-confetti{display:none}
+}
+
 /* --- bouton cloche + badge --- */
 .notif-btn{position:relative}
 .notif-badge{position:absolute;top:4px;right:4px;min-width:16px;height:16px;padding:0 4px;border-radius:99px;
