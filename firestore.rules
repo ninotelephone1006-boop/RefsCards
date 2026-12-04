@@ -289,9 +289,9 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // Profil public (pseudo, avatar, code ami, stats, collection) : lisible par
-    // tout joueur connecté (c'est ce que voient les amis), modifiable uniquement
-    // par son propriétaire.
+    // Profil public (pseudo, avatar, bannière, code ami, stats, collection) :
+    // lisible par tout joueur connecté (c'est ce que voient les amis),
+    // modifiable uniquement par son propriétaire.
     match /playerProfiles/{userId} {
       allow read: if request.auth != null;
       allow create, update: if request.auth != null
@@ -300,6 +300,13 @@ service cloud.firestore {
         && request.resource.data.pseudo.size() <= 24
         && request.resource.data.avatar is string
         && request.resource.data.avatar.size() <= 300000
+        // Bannière publique : URL HTTPS du fichier téléversé dans Storage
+        // (profile-banners/{uid}/…), ou chaîne vide après retrait.
+        && (!('banner' in request.resource.data)
+            || (request.resource.data.banner is string
+                && request.resource.data.banner.size() <= 2048
+                && (request.resource.data.banner == ''
+                    || request.resource.data.banner.matches('^https://'))))
         && request.resource.data.friendCode is string
         && request.resource.data.friendCode.matches('^REFS-[A-Z0-9]{6}$')
         && (!('packsOpened' in request.resource.data)
@@ -330,8 +337,8 @@ service cloud.firestore {
       /* Réinitialisation globale : le propriétaire peut remettre à zéro les
          statistiques PUBLIQUES d'un joueur (miroirs de sa sauvegarde :
          pièces, boosters ouverts, cartes, meilleure rareté) — jamais son
-         pseudo, sa photo, son code ami, ses amis, son décor, son drapeau
-         `creator` ni le réglage global des chapeaux. */
+         pseudo, sa photo, sa bannière, son code ami, ses amis, son décor,
+         son drapeau `creator` ni le réglage global des chapeaux. */
       function freshProfileStats() {
         let d = request.resource.data;
         return d.diff(resource.data).affectedKeys().hasOnly(['coins', 'packsOpened', 'totalCards', 'uniqueCards', 'bestRarity', 'collection', 'updatedAt'])
