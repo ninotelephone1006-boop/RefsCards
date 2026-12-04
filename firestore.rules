@@ -10,9 +10,28 @@ service cloud.firestore {
     // partie », lister et supprimer les annonces, négociations, cadeaux et
     // défis. Il ne peut ni lire une sauvegarde précise, ni changer un pseudo,
     // une photo, un code ami, une liste d'amis ou un décor.
+    // Seule exception, pour corriger un solde : ownerCoinDebit() plus bas
+    // autorise un débit de pièces (et rien d'autre) sur une sauvegarde.
     function isGameOwner() {
       return request.auth != null
         && request.auth.token.email == 'ninotelephone1006@gmail.com';
+    }
+
+    /* Débit ponctuel du propriétaire (outil tools/adjust-coins.cjs, correction
+       d'un solde) : uniquement sur `coins` + `updatedAt`, toujours à la
+       baisse. Le reste de la sauvegarde (collection, packs, quêtes…) est
+       inatteignable par cette règle : la clé de l'écriture est le solde
+       lui-même, les règles Firestore n'autorisant que les champs touchés. */
+    function ownerCoinDebit() {
+      let affected = request.resource.data.diff(resource.data).affectedKeys();
+      return isGameOwner()
+        && affected.hasOnly(['coins', 'updatedAt'])
+        && affected.hasAny(['coins'])
+        && request.resource.data.coins is int
+        && request.resource.data.coins >= 0
+        && request.resource.data.coins <= 1000000000
+        && request.resource.data.coins < resource.data.coins
+        && request.resource.data.updatedAt is timestamp;
     }
 
     // Gestionnaire du catalogue : accès réservé aux deux créateurs nommés.
@@ -264,6 +283,9 @@ service cloud.firestore {
       // propriétaire, et uniquement vers l'état « nouvelle partie » défini
       // par freshSave() — rien d'autre ne peut être modifié.
       allow update: if isGameOwner() && freshSave();
+      // Débit ponctuel du propriétaire (outil tools/adjust-coins.cjs) : solde
+      // uniquement, et seulement à la baisse.
+      allow update: if ownerCoinDebit();
       allow delete: if false;
     }
 
