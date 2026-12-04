@@ -97,15 +97,21 @@ function makeFirestore(store, control) {
   };
 }
 
-function makeStorage() {
+function makeStorage({ hangPut = false } = {}) {
   const objects = new Map();
   const calls = [];
   const makeRef = (path) => ({
     path,
     fullPath: path,
-    put: async (file, metadata) => {
+    put: (file, metadata) => {
       calls.push({ kind: 'put', path, file, metadata });
       objects.set(path, { file, metadata });
+      if (hangPut) {
+        /* Tâche qui ne se termine jamais : c'est le délai de l'app
+           (REFS_BANNER_TIMEOUT_MS) qui doit prendre le relais. */
+        return { on() {}, cancel() { calls.push({ kind: 'cancel', path }); }, then() {} };
+      }
+      return Promise.resolve();
     },
     getDownloadURL: async () => `https://firebasestorage.googleapis.com/v0/b/refscard/o/${encodeURIComponent(path)}?alt=media&token=${objects.size}`,
     delete: async () => {
@@ -127,16 +133,17 @@ function makeStorage() {
   };
 }
 
-async function boot({ banner = '', withFriend = false } = {}) {
+async function boot({ banner = '', withFriend = false, hangPut = false, bannerTimeoutMs = 0 } = {}) {
   const store = makeStore({ banner, withFriend });
   const control = { failProfileSet: false };
-  const storage = makeStorage();
+  const storage = makeStorage({ hangPut });
   const dom = new JSDOM(fs.readFileSync('index.html', 'utf8'), {
     url: 'https://refs-cards.test/',
     runScripts: 'outside-only',
     pretendToBeVisual: true
   });
   const w = dom.window;
+  if (bannerTimeoutMs > 0) w.REFS_BANNER_TIMEOUT_MS = bannerTimeoutMs;
   w.matchMedia = () => ({ matches: true, addEventListener() {} });
   const noop = () => {};
   const ctx = new Proxy({}, { get: () => noop, set: () => true });
@@ -318,7 +325,28 @@ function chooseFile(w, input, file) {
     console.log('PASS échec du retrait = bannière conservée');
   }
 
-  /* 9. Fiche d'un ami : sa bannière publique est affichée elle aussi. */
+  /* 9. Envoi qui se fige (Storage injoignable, bloqueur de pubs…) : le délai
+         maximal annule la tâche, réactive le bouton et affiche un message
+         clair — au lieu de rester sur « Téléversement… » indéfiniment. */
+  {
+    const { w, doc, store, storage } = await boot({ banner: OLD_BANNER, hangPut: true, bannerTimeoutMs: 150 });
+    doc.querySelector('[data-tab="account"]').click();
+    await wait(30);
+    const file = new w.File(['GIF89a-bloque'], 'bloque.gif', { type: 'image/gif' });
+    chooseFile(w, doc.getElementById('banner-input'), file);
+    await wait(500);
+    assert.equal(store.playerProfiles.me.banner, OLD_BANNER, 'l’ancienne bannière doit être conservée');
+    assert.equal(doc.getElementById('banner-upload-btn').disabled, false, 'le bouton doit être réactivé');
+    assert.match(doc.getElementById('banner-upload-btn').textContent, /Changer la bannière/);
+    assert.match(doc.getElementById('profile-msg').textContent, /trop long/);
+    assert.doesNotMatch(doc.getElementById('profile-msg').textContent, /Bannière mise à jour/);
+    assert.ok(storage.calls.some((call) => call.kind === 'cancel' && call.path.startsWith('profile-banners/me/')),
+      'la tâche figée doit être annulée');
+    w.close();
+    console.log('PASS envoi figé = délai écoulé, bouton réactivé, message clair, tâche annulée');
+  }
+
+  /* 10. Fiche d'un ami : sa bannière publique est affichée elle aussi. */
   {
     const { w, doc } = await boot({ withFriend: true });
     doc.querySelector('[data-tab="online"]').click();

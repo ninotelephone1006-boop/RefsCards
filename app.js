@@ -6890,6 +6890,19 @@
   const PROFILE_BANNER_MAX_BYTES = 10 * 1024 * 1024;
   const PROFILE_BANNER_TYPES = ['image/gif', 'image/png', 'image/jpeg', 'image/webp'];
   const PROFILE_BANNER_EXTENSIONS = { 'image/gif': 'gif', 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' };
+  /* Délai maximal du téléversement : sans lui, un envoi Storage qui se fige
+     (règles Storage non publiées, bucket absent, réseau coupé, bloqueur de
+     pubs qui filtre firebasestorage.googleapis.com) laisse le bouton sur
+     « Téléversement… » indéfiniment, sans le moindre message. Au-delà du
+     délai, la tâche est annulée et le formulaire est réactivé. La valeur peut
+     être raccourcie dans les tests via window.REFS_BANNER_TIMEOUT_MS. */
+  const BANNER_UPLOAD_TIMEOUT_MS = (() => {
+    try {
+      const override = Number(window.REFS_BANNER_TIMEOUT_MS);
+      if (Number.isFinite(override) && override >= 50) return Math.floor(override);
+    } catch (error) { /* repli ci-dessous */ }
+    return 45000;
+  })();
   let bannerBusy = false;
   let leaderboardAnnounced = false;
   let leaderboardRequest = 0;
@@ -7428,6 +7441,16 @@
   /* Bannière de profil : téléversement direct du fichier dans Storage. On ne
      passe surtout pas par resizeAvatar()/canvas : cela transformerait un GIF
      animé en image fixe. L'URL obtenue est ensuite publiée dans playerProfiles. */
+  /* Le rendu du compte ne doit jamais faire échouer une opération cloud : les
+     appels du flux bannière passent par ce no-fail. */
+  function renderAccountSafe() {
+    try {
+      renderAccount();
+    } catch (error) {
+      console.warn('[Refs Cards] rendu du compte interrompu', error);
+    }
+  }
+
   function setBannerBusy(busy, label = 'Téléversement…') {
     bannerBusy = busy;
     if (bannerInput) bannerInput.disabled = busy;
@@ -7436,7 +7459,57 @@
       bannerUploadBtn.textContent = busy ? label : (profile.banner ? 'Changer la bannière' : 'Ajouter une bannière');
     }
     if (bannerRemoveBtn) bannerRemoveBtn.disabled = busy;
-    renderAccount();
+    /* Le rendu ne doit jamais faire échouer le cycle « occupé → libre » : si
+       renderAccount() levait une erreur, le bouton resterait bloqué sur
+       « Téléversement… » et bannerBusy resterait à true. */
+    renderAccountSafe();
+  }
+
+  /* Enveloppe une tâche d'envoi avec un délai maximal. Passé le délai, la
+     tâche Storage est annulée (au lieu de rester pendante) et l'erreur
+     « banner/timeout » permet d'afficher un message clair. */
+  function withBannerUploadTimeout(operation, task, ms) {
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      const timer = window.setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        try { if (task && typeof task.cancel === 'function') task.cancel(); } catch (ignored) { /* tâche déjà terminée */ }
+        reject(Object.assign(new Error('Le téléversement a pris trop de temps.'), { code: 'banner/timeout' }));
+      }, ms);
+      Promise.resolve(operation).then((value) => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(timer);
+        resolve(value);
+      }, (error) => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(timer);
+        reject(error);
+      });
+    });
+  }
+
+  /* Messages d'erreur exploitables pour le téléversement : un code Storage
+     connu devient une consigne précise (règles à publier, bloqueur à
+     désactiver) au lieu d'un texte générique qui envoie dans la mauvaise
+     direction. */
+  function bannerUploadErrorMessage(error) {
+    const code = String((error && error.code) || '').toLowerCase();
+    if (code === 'banner/timeout') {
+      return 'envoi trop long, annulé. Vérifie ta connexion et ton bloqueur de pubs (firebasestorage.googleapis.com doit être autorisé), publie storage.rules si ce n’est pas déjà fait (firebase deploy --only storage), puis réessaie.';
+    }
+    if (/^storage\/(unauthorized|unauthenticated)/.test(code)) {
+      return `Firebase Storage refuse l’envoi (${code}). Publie storage.rules sur le projet (firebase deploy --only storage) et vérifie que Storage est activé, puis réessaie.`;
+    }
+    if (/^storage\/(retry-limit-exceeded|canceled|invalid-checksum|unknown)/.test(code)) {
+      return `envoi bloqué ou interrompu (${code}). Vérifie ta connexion et ton bloqueur de pubs, puis réessaie.`;
+    }
+    if (isPermissionDenied(error)) {
+      return 'publie les règles Firebase Storage puis réessaie.';
+    }
+    return (error && error.message) || 'vérifie ta connexion et réessaie.';
   }
 
   async function deleteBannerAsset(url, uid) {
@@ -7483,7 +7556,22 @@
       const extension = PROFILE_BANNER_EXTENSIONS[file.type];
       const path = `profile-banners/${uid}/${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}.${extension}`;
       uploadedRef = firebase.storage().ref(path);
-      await uploadedRef.put(file, { contentType: file.type });
+      /* Envoi avec progression réelle : le bouton affiche le pourcentage au
+         lieu de rester figé sur « Téléversement… ». Compatible avec les mocks
+         de tests (put qui résout une valeur simple, sans .on). */
+      const task = uploadedRef.put(file, { contentType: file.type });
+      if (task && typeof task.on === 'function') {
+        try {
+          task.on('state_changed', (snapshot) => {
+            const total = Math.max(Number(file.size) || 0, Number(snapshot && snapshot.totalBytes) || 0);
+            const done = Number(snapshot && snapshot.bytesTransferred) || 0;
+            if (total > 0 && bannerUploadBtn) {
+              bannerUploadBtn.textContent = `Envoi… ${Math.min(99, Math.round((done / total) * 100))} %`;
+            }
+          }, () => { /* l'écoute d'erreur est gérée par l'attente ci-dessous */ }, () => {});
+        } catch (ignored) { /* progression facultative */ }
+      }
+      await withBannerUploadTimeout(task, task, BANNER_UPLOAD_TIMEOUT_MS);
       const bannerUrl = await uploadedRef.getDownloadURL();
       if (typeof bannerUrl !== 'string' || !/^https:\/\//i.test(bannerUrl)) throw new Error('URL de bannière invalide.');
       if (!currentUser || currentUser.uid !== uid) {
@@ -7491,12 +7579,12 @@
         return;
       }
       profile.banner = bannerUrl;
-      renderAccount();
+      renderAccountSafe();
       const ok = await saveProfile();
       if (!ok) {
         if (currentUser && currentUser.uid === uid) {
           profile.banner = previous;
-          renderAccount();
+          renderAccountSafe();
           setProfileMsg('Sauvegarde impossible pour le moment. Ta bannière n’a pas été enregistrée — réessaie.');
         }
         try { await uploadedRef.delete(); } catch (ignored) { /* fichier orphelin sans impact sur le profil */ }
@@ -7511,11 +7599,8 @@
       }
       if (currentUser && currentUser.uid === uid) {
         profile.banner = previous;
-        renderAccount();
-        const detail = isPermissionDenied(error)
-          ? 'publie les règles Firebase Storage puis réessaie.'
-          : (error && error.message) || 'vérifie ta connexion et réessaie.';
-        setProfileMsg(`Bannière non enregistrée : ${detail}`);
+        renderAccountSafe();
+        setProfileMsg(`Bannière non enregistrée : ${bannerUploadErrorMessage(error)}`);
       }
     } finally {
       setBannerBusy(false);
@@ -7528,13 +7613,13 @@
     const previous = profile.banner;
     setBannerBusy(true, 'Suppression…');
     profile.banner = '';
-    renderAccount();
+    renderAccountSafe();
     try {
       const ok = await saveProfile();
       if (!ok) {
         if (currentUser && currentUser.uid === uid) {
           profile.banner = previous;
-          renderAccount();
+          renderAccountSafe();
           setProfileMsg('Suppression impossible pour le moment. Ta bannière a été conservée — réessaie.');
         }
         return;
@@ -7547,7 +7632,7 @@
     } catch (error) {
       if (currentUser && currentUser.uid === uid) {
         profile.banner = previous;
-        renderAccount();
+        renderAccountSafe();
         setProfileMsg('Suppression impossible pour le moment. Ta bannière a été conservée — réessaie.');
       }
     } finally {
