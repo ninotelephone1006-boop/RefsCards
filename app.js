@@ -197,6 +197,34 @@
     return src;
   }
 
+  /* Bannière de profil : contrairement à l'avatar, elle n'est ni recadrée ni
+     réencodée. Un GIF téléversé doit rester un GIF animé ; seul son URL de
+     téléchargement Firebase Storage est conservé dans le profil public. */
+  function bannerSrcFor(data) {
+    const custom = data && typeof data === 'object' ? data.banner : '';
+    return typeof custom === 'string' ? custom : '';
+  }
+
+  function setBannerSrc(img, data, onError) {
+    if (!img) return '';
+    const src = bannerSrcFor(data);
+    if (!src) {
+      img.onerror = null;
+      img.hidden = true;
+      img.removeAttribute('src');
+      return '';
+    }
+    if (img.getAttribute('src') !== src) img.src = src;
+    img.onerror = () => {
+      img.onerror = null;
+      img.hidden = true;
+      img.removeAttribute('src');
+      if (typeof onError === 'function') onError();
+    };
+    img.hidden = false;
+    return src;
+  }
+
   /* --------------------------------------------- réglage global des chapeaux
      Position (x / y, en % du socle de l'avatar), taille (multiplicateur de la
      largeur de chaque contexte) et rotation (degrés) de CHAQUE chapeau sur la
@@ -5671,8 +5699,19 @@
     currentEmail = '';
     profile.pseudo = '';
     profile.avatar = '';
+    profile.banner = '';
     profile.friendCode = '';
     profile.deco = '';
+    bannerBusy = false;
+    if (bannerInput) bannerInput.disabled = false;
+    if (bannerUploadBtn) {
+      bannerUploadBtn.disabled = false;
+      bannerUploadBtn.textContent = 'Ajouter une bannière';
+    }
+    if (bannerRemoveBtn) {
+      bannerRemoveBtn.disabled = false;
+      bannerRemoveBtn.hidden = true;
+    }
     friends = [];
     friendProfiles.clear();
     friendRequests = [];
@@ -6800,6 +6839,11 @@
   const profileAvatar = $('profile-avatar');
   const avatarUploadBtn = $('avatar-upload-btn');
   const avatarInput = $('avatar-input');
+  const profileBanner = $('profile-banner');
+  const profileBannerArea = $('profile-banner-area');
+  const bannerUploadBtn = $('banner-upload-btn');
+  const bannerRemoveBtn = $('banner-remove-btn');
+  const bannerInput = $('banner-input');
   const profilePseudo = $('profile-pseudo');
   const profileEmail = $('profile-email');
   const friendCodeEl = $('friend-code');
@@ -6821,6 +6865,7 @@
   const friendsEmpty = $('friends-empty');
   const friendsCount = $('friends-count');
   const friendDetail = $('friend-detail');
+  const friendBanner = $('friend-banner');
   const friendAvatar = $('friend-avatar');
   const friendPseudo = $('friend-pseudo');
   const friendCodeLabel = $('friend-code-label');
@@ -6838,10 +6883,14 @@
   const confirmMessage = $('confirm-message');
   const confirmOk = $('confirm-ok');
 
-  /* Profil public (playerProfiles/{uid}) : pseudo, avatar, code ami, stats et
-     collection — c'est ce que les amis voient. La sauvegarde privée
+  /* Profil public (playerProfiles/{uid}) : pseudo, avatar, bannière, code ami,
+     stats et collection — c'est ce que les amis voient. La sauvegarde privée
      (playerSaves/{uid}) garde en plus la liste d'amis. */
-  const profile = { pseudo: '', avatar: '', friendCode: '', deco: '' };
+  const profile = { pseudo: '', avatar: '', banner: '', friendCode: '', deco: '' };
+  const PROFILE_BANNER_MAX_BYTES = 10 * 1024 * 1024;
+  const PROFILE_BANNER_TYPES = ['image/gif', 'image/png', 'image/jpeg', 'image/webp'];
+  const PROFILE_BANNER_EXTENSIONS = { 'image/gif': 'gif', 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' };
+  let bannerBusy = false;
   let leaderboardAnnounced = false;
   let leaderboardRequest = 0;
   let friends = [];                  // uids de mes amis (acceptés des deux côtés)
@@ -7078,6 +7127,7 @@
         const d = snap.data() || {};
         profile.pseudo = typeof d.pseudo === 'string' ? d.pseudo : '';
         profile.avatar = typeof d.avatar === 'string' ? d.avatar : '';
+        profile.banner = typeof d.banner === 'string' ? d.banner : '';
         profile.friendCode = typeof d.friendCode === 'string' ? d.friendCode : '';
         /* Décor public (ce que les AUTRES joueurs voient sur ta photo). Il
            n'est jamais réutilisé pour t'équiper toi-même : la sauvegarde
@@ -7115,6 +7165,9 @@
       await cloudDb.collection('playerProfiles').doc(currentUser.uid).set({
         pseudo: profile.pseudo.slice(0, 24),
         avatar: profile.avatar || '',
+        /* URL Storage de la bannière (GIF conservé tel quel). Le fichier est
+           isolé sous profile-banners/{uid}/ par les règles Storage. */
+        banner: profile.banner || '',
         /* Décor équipé, PUBLIC : c'est lui qui affiche le chapeau sur ta
            photo partout où les autres joueurs te voient (amis, marché
            global, classements) — pas seulement sur ton onglet Compte. */
@@ -7209,6 +7262,19 @@
     renderAdminPanel();
     const stats = myStats();
     setAvatarSrc(profileAvatar, profile);
+    const bannerSrc = setBannerSrc(profileBanner, profile, () => {
+      if (profileBannerArea) profileBannerArea.classList.remove('has-banner');
+      if (bannerRemoveBtn) bannerRemoveBtn.hidden = true;
+      if (bannerUploadBtn && !bannerBusy) bannerUploadBtn.textContent = 'Ajouter une bannière';
+    });
+    if (profileBannerArea) {
+      profileBannerArea.classList.toggle('has-banner', Boolean(bannerSrc));
+      profileBannerArea.setAttribute('aria-busy', String(bannerBusy));
+    }
+    if (bannerRemoveBtn) bannerRemoveBtn.hidden = !bannerSrc;
+    if (bannerUploadBtn && !bannerBusy) {
+      bannerUploadBtn.textContent = bannerSrc ? 'Changer la bannière' : 'Ajouter une bannière';
+    }
     /* Décor équipé au-dessus de la photo de profil (Shop → Déco). */
     syncAvatarDeco(profileAvatar);
     if (profilePseudo) {
@@ -7357,6 +7423,136 @@
     }
     setProfileMsg('Photo de profil mise à jour !');
     showToast('Photo de profil mise à jour');
+  });
+
+  /* Bannière de profil : téléversement direct du fichier dans Storage. On ne
+     passe surtout pas par resizeAvatar()/canvas : cela transformerait un GIF
+     animé en image fixe. L'URL obtenue est ensuite publiée dans playerProfiles. */
+  function setBannerBusy(busy, label = 'Téléversement…') {
+    bannerBusy = busy;
+    if (bannerInput) bannerInput.disabled = busy;
+    if (bannerUploadBtn) {
+      bannerUploadBtn.disabled = busy;
+      bannerUploadBtn.textContent = busy ? label : (profile.banner ? 'Changer la bannière' : 'Ajouter une bannière');
+    }
+    if (bannerRemoveBtn) bannerRemoveBtn.disabled = busy;
+    renderAccount();
+  }
+
+  async function deleteBannerAsset(url, uid) {
+    if (!url || !uid || !window.firebase || !firebase.storage) return;
+    try {
+      const storage = firebase.storage();
+      if (typeof storage.refFromURL !== 'function') return;
+      const ref = storage.refFromURL(url);
+      const prefix = `profile-banners/${uid}/`;
+      if (ref && typeof ref.delete === 'function' && typeof ref.fullPath === 'string' && ref.fullPath.startsWith(prefix)) {
+        await ref.delete();
+      }
+    } catch (error) { /* nettoyage facultatif : ne jamais masquer une bannière déjà enregistrée */ }
+  }
+
+  on(bannerUploadBtn, 'click', () => {
+    if (bannerInput && !bannerBusy) bannerInput.click();
+  });
+
+  on(bannerInput, 'change', async () => {
+    const file = bannerInput && bannerInput.files && bannerInput.files[0];
+    if (bannerInput) bannerInput.value = '';
+    if (!file || bannerBusy) return;
+    if (!PROFILE_BANNER_TYPES.includes(file.type || '')) {
+      setProfileMsg('Choisis un GIF, PNG, JPG ou WebP pour ta bannière.');
+      return;
+    }
+    if (!file.size || file.size > PROFILE_BANNER_MAX_BYTES) {
+      setProfileMsg('La bannière doit peser entre 1 octet et 10 Mo.');
+      return;
+    }
+    if (!cloudReady()) {
+      setProfileMsg('Connecte-toi pour enregistrer ta bannière.');
+      return;
+    }
+
+    const uid = currentUser.uid;
+    const previous = profile.banner;
+    let uploadedRef = null;
+    setBannerBusy(true);
+    setProfileMsg('Envoi de la bannière, ne ferme pas cette page…');
+    try {
+      if (!window.firebase || !firebase.storage) throw new Error('Firebase Storage n’est pas chargé. Recharge la page.');
+      const extension = PROFILE_BANNER_EXTENSIONS[file.type];
+      const path = `profile-banners/${uid}/${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}.${extension}`;
+      uploadedRef = firebase.storage().ref(path);
+      await uploadedRef.put(file, { contentType: file.type });
+      const bannerUrl = await uploadedRef.getDownloadURL();
+      if (typeof bannerUrl !== 'string' || !/^https:\/\//i.test(bannerUrl)) throw new Error('URL de bannière invalide.');
+      if (!currentUser || currentUser.uid !== uid) {
+        try { await uploadedRef.delete(); } catch (ignored) { /* compte changé : nettoyage best effort */ }
+        return;
+      }
+      profile.banner = bannerUrl;
+      renderAccount();
+      const ok = await saveProfile();
+      if (!ok) {
+        if (currentUser && currentUser.uid === uid) {
+          profile.banner = previous;
+          renderAccount();
+          setProfileMsg('Sauvegarde impossible pour le moment. Ta bannière n’a pas été enregistrée — réessaie.');
+        }
+        try { await uploadedRef.delete(); } catch (ignored) { /* fichier orphelin sans impact sur le profil */ }
+        return;
+      }
+      setProfileMsg('Bannière mise à jour !');
+      showToast('Bannière mise à jour');
+      deleteBannerAsset(previous, uid);
+    } catch (error) {
+      if (uploadedRef) {
+        try { await uploadedRef.delete(); } catch (ignored) { /* nettoyage best effort */ }
+      }
+      if (currentUser && currentUser.uid === uid) {
+        profile.banner = previous;
+        renderAccount();
+        const detail = isPermissionDenied(error)
+          ? 'publie les règles Firebase Storage puis réessaie.'
+          : (error && error.message) || 'vérifie ta connexion et réessaie.';
+        setProfileMsg(`Bannière non enregistrée : ${detail}`);
+      }
+    } finally {
+      setBannerBusy(false);
+    }
+  });
+
+  on(bannerRemoveBtn, 'click', async () => {
+    if (bannerBusy || !profile.banner || !cloudReady()) return;
+    const uid = currentUser.uid;
+    const previous = profile.banner;
+    setBannerBusy(true, 'Suppression…');
+    profile.banner = '';
+    renderAccount();
+    try {
+      const ok = await saveProfile();
+      if (!ok) {
+        if (currentUser && currentUser.uid === uid) {
+          profile.banner = previous;
+          renderAccount();
+          setProfileMsg('Suppression impossible pour le moment. Ta bannière a été conservée — réessaie.');
+        }
+        return;
+      }
+      if (currentUser && currentUser.uid === uid) {
+        setProfileMsg('Bannière retirée.');
+        showToast('Bannière retirée');
+      }
+      deleteBannerAsset(previous, uid);
+    } catch (error) {
+      if (currentUser && currentUser.uid === uid) {
+        profile.banner = previous;
+        renderAccount();
+        setProfileMsg('Suppression impossible pour le moment. Ta bannière a été conservée — réessaie.');
+      }
+    } finally {
+      setBannerBusy(false);
+    }
   });
 
   function resizeAvatar(file, size) {
@@ -8729,7 +8925,7 @@
   async function fetchFriendProfile(uid, { force = false } = {}) {
     if (!force && friendProfiles.has(uid)) return friendProfiles.get(uid);
     const fallback = {
-      pseudo: 'Joueur', avatar: '', deco: '', friendCode: '',
+      pseudo: 'Joueur', avatar: '', banner: '', deco: '', friendCode: '',
       coins: 0, totalCards: 0, uniqueCards: 0, bestRarity: null, collection: [], friends: [], creator: false
     };
     if (!cloudReady()) return fallback;
@@ -8740,6 +8936,7 @@
         const data = {
           pseudo: d.pseudo || 'Joueur',
           avatar: d.avatar || '',
+          banner: typeof d.banner === 'string' ? d.banner : '',
           /* Décor équipé (public) : le chapeau de cet ami s'affiche aussi
              sur sa photo, dans les listes et sur sa fiche. */
           deco: typeof d.deco === 'string' && isDecoType(d.deco) ? d.deco : '',
@@ -9509,6 +9706,7 @@
   function renderFriendDetail(uid) {
     const data = friendProfiles.get(uid);
     if (!data || !friendDetail) return;
+    setBannerSrc(friendBanner, data);
     if (friendAvatar) {
       /* Photo de l'ami, ou image de base du jeu s'il n'en a pas. */
       setAvatarSrc(friendAvatar, data);
